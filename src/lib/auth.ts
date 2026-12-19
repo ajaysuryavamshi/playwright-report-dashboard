@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { isValidBasicAuth } from "@/lib/basic-auth";
 
 function isValidApiKey(provided: string | null, expected: string): boolean {
   if (!provided) return false;
@@ -28,4 +29,36 @@ export function verifyIngestApiKey(request: NextRequest): NextResponse | null {
   }
 
   return null;
+}
+
+/**
+ * Defense-in-depth auth check for destructive run deletion requests.
+ * Allows either a valid `x-api-key` matching `INGEST_API_KEY` or valid HTTP
+ * Basic Auth matching `DASHBOARD_USERNAME` (default "admin") and
+ * `DASHBOARD_PASSWORD`. Always rejects when neither secret authorizes the request.
+ */
+export function verifyDeleteRunAuth(request: NextRequest): NextResponse | null {
+  const ingestApiKey = process.env.INGEST_API_KEY?.trim();
+  if (
+    ingestApiKey &&
+    isValidApiKey(request.headers.get("x-api-key"), ingestApiKey)
+  ) {
+    return null;
+  }
+
+  const dashboardPassword = process.env.DASHBOARD_PASSWORD;
+  if (dashboardPassword) {
+    const dashboardUsername = process.env.DASHBOARD_USERNAME || "admin";
+    if (
+      isValidBasicAuth(
+        request.headers.get("authorization"),
+        dashboardUsername,
+        dashboardPassword
+      )
+    ) {
+      return null;
+    }
+  }
+
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }

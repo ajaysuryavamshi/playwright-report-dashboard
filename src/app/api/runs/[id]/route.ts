@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyDeleteRunAuth } from "@/lib/auth";
 import { deleteRunById, getRunWithResults } from "@/lib/queries";
 
 export const runtime = "nodejs";
@@ -46,9 +47,14 @@ export async function GET(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authError = verifyDeleteRunAuth(request);
+  if (authError) {
+    return authError;
+  }
+
   const { id } = await context.params;
   const result = await deleteRunById(id);
 
