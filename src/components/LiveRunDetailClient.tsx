@@ -11,7 +11,13 @@ import {
   formatPassRate,
   formatTimestamp,
 } from "@/lib/format";
-import type { ProjectRow, RunRow, RunWithDetails, TestResultRow } from "@/lib/types";
+import type {
+  ArtifactWithUrl,
+  ProjectRow,
+  RunRow,
+  RunWithDetails,
+  TestResultRow,
+} from "@/lib/types";
 
 interface LiveRunDetailClientProps {
   initialRun: RunWithDetails;
@@ -20,6 +26,7 @@ interface LiveRunDetailClientProps {
 interface RunApiResponse {
   run: RunRow & { project: ProjectRow | null };
   testResults: TestResultRow[];
+  artifacts?: ArtifactWithUrl[];
 }
 
 const POLL_INTERVAL_MS = 3000;
@@ -57,6 +64,7 @@ export function LiveRunDetailClient({ initialRun }: LiveRunDetailClientProps) {
           test_results: Array.isArray(payload.testResults)
             ? payload.testResults
             : [],
+          artifacts: Array.isArray(payload.artifacts) ? payload.artifacts : [],
         });
       } catch {
         // Ignore transient polling failures or abort errors.
@@ -198,7 +206,10 @@ export function LiveRunDetailClient({ initialRun }: LiveRunDetailClientProps) {
         </div>
       </section>
 
-      <RunResultsClient results={run.test_results} />
+      <RunResultsClient
+        results={run.test_results}
+        artifacts={run.artifacts}
+      />
     </div>
   );
 }

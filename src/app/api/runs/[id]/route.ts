@@ -31,12 +31,13 @@ export async function GET(
     return NextResponse.json({ error: "Run not found." }, { status: 404 });
   }
 
-  const { test_results, ...run } = result.data;
+  const { test_results, artifacts, ...run } = result.data;
 
   return NextResponse.json(
     {
       run,
       testResults: test_results,
+      artifacts,
     },
     {
       headers: {

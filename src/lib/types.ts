@@ -1,5 +1,6 @@
 export type RunStatus = "running" | "passed" | "failed" | "aborted";
 export type TestStatus = "passed" | "failed" | "flaky" | "skipped";
+export type ArtifactKind = "screenshot" | "video" | "trace" | "other";
 
 export interface ProjectRow {
   id: string;
@@ -47,9 +48,27 @@ export interface ProjectOverviewData {
   branches: string[];
 }
 
+export interface ArtifactRow {
+  id: string;
+  run_id: string;
+  test_result_id: string | null;
+  test_title: string;
+  browser: string;
+  kind: ArtifactKind;
+  storage_path: string;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface ArtifactWithUrl extends ArtifactRow {
+  signed_url: string | null;
+}
+
 export interface RunWithDetails extends RunRow {
   project: ProjectRow | null;
   test_results: TestResultRow[];
+  artifacts: ArtifactWithUrl[];
 }
 
 export interface DataResult<T> {

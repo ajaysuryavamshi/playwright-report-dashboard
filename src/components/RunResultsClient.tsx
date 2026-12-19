@@ -9,8 +9,11 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  Download,
+  ExternalLink,
   FileCode2,
   Filter,
+  Paperclip,
   RotateCw,
   Search,
   Terminal,
@@ -18,10 +21,30 @@ import {
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDuration } from "@/lib/format";
-import type { TestResultRow, TestStatus } from "@/lib/types";
+import type {
+  ArtifactWithUrl,
+  TestResultRow,
+  TestStatus,
+} from "@/lib/types";
 
 interface RunResultsClientProps {
   results: TestResultRow[];
+  artifacts?: ArtifactWithUrl[];
+}
+
+function getArtifactFileName(storagePath: string): string {
+  const base = storagePath.split("/").pop() ?? storagePath;
+  return base.replace(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/i,
+    ""
+  );
+}
+
+function formatArtifactSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 type StatusFilter = "all" | TestStatus;
@@ -41,7 +64,10 @@ function getNormalizedErrorKey(errorMessage: string | null): string {
   return firstLine || "Unknown error";
 }
 
-export function RunResultsClient({ results }: RunResultsClientProps) {
+export function RunResultsClient({
+  results,
+  artifacts = [],
+}: RunResultsClientProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [browserFilter, setBrowserFilter] = useState<string>("all");
@@ -51,6 +77,19 @@ export function RunResultsClient({ results }: RunResultsClientProps) {
   const [copiedField, setCopiedField] = useState<"message" | "stack" | null>(
     null
   );
+
+  const selectedArtifacts = useMemo(() => {
+    if (!selectedTest || artifacts.length === 0) return [];
+    return artifacts.filter((artifact) => {
+      if (artifact.test_result_id) {
+        return artifact.test_result_id === selectedTest.id;
+      }
+      return (
+        artifact.test_title === selectedTest.test_title &&
+        artifact.browser === selectedTest.browser
+      );
+    });
+  }, [artifacts, selectedTest]);
 
   const counts = useMemo(() => {
     const map: Record<StatusFilter, number> = {
@@ -693,11 +732,152 @@ export function RunResultsClient({ results }: RunResultsClientProps) {
                 </section>
               ) : null}
 
-              {!selectedTest.error_message && !selectedTest.stack_trace && (
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500">
-                  No error or stack trace recorded for this test.
-                </div>
+              {selectedArtifacts.length > 0 && (
+                <section>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-600">
+                      <Paperclip className="h-3.5 w-3.5" />
+                      Artifacts ({selectedArtifacts.length})
+                    </h3>
+                  </div>
+                  <div className="space-y-3">
+                    {selectedArtifacts.map((artifact) => {
+                      const fileName = getArtifactFileName(artifact.storage_path);
+                      const sizeLabel = formatArtifactSize(artifact.size_bytes);
+
+                      if (!artifact.signed_url) {
+                        return (
+                          <div
+                            key={artifact.id}
+                            className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-500"
+                          >
+                            {fileName} (signed URL unavailable)
+                          </div>
+                        );
+                      }
+
+                      if (artifact.kind === "screenshot") {
+                        return (
+                          <div
+                            key={artifact.id}
+                            className="overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50"
+                          >
+                            <a
+                              href={artifact.signed_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="group relative block"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={artifact.signed_url}
+                                alt={`Screenshot for ${artifact.test_title}`}
+                                className="max-h-64 w-full object-contain bg-zinc-950/5"
+                              />
+                              <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-zinc-950/75 px-2 py-1 text-[11px] font-medium text-white opacity-90 transition-opacity group-hover:opacity-100">
+                                <ExternalLink className="h-3 w-3" />
+                                Full size
+                              </span>
+                            </a>
+                            <div className="flex items-center justify-between border-t border-zinc-200 px-3 py-1.5 text-[11px] text-zinc-500">
+                              <span className="truncate font-mono">
+                                {fileName}
+                              </span>
+                              {sizeLabel && (
+                                <span className="tabular-nums shrink-0 pl-2">
+                                  {sizeLabel}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (artifact.kind === "video") {
+                        return (
+                          <div
+                            key={artifact.id}
+                            className="overflow-hidden rounded-lg border border-zinc-200 bg-zinc-950"
+                          >
+                            <video
+                              controls
+                              preload="metadata"
+                              src={artifact.signed_url}
+                              className="max-h-72 w-full"
+                            />
+                            <div className="flex items-center justify-between border-t border-zinc-800 bg-zinc-900 px-3 py-1.5 text-[11px] text-zinc-400">
+                              <span className="truncate font-mono">
+                                {fileName}
+                              </span>
+                              {sizeLabel && (
+                                <span className="tabular-nums shrink-0 pl-2">
+                                  {sizeLabel}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (artifact.kind === "trace") {
+                        return (
+                          <div
+                            key={artifact.id}
+                            className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0">
+                              <a
+                                href={artifact.signed_url}
+                                download={fileName || "trace.zip"}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 shadow-xs transition-colors hover:bg-zinc-100"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                Download trace.zip
+                              </a>
+                              {sizeLabel && (
+                                <span className="tabular-nums ml-2 text-[11px] text-zinc-500">
+                                  {sizeLabel}
+                                </span>
+                              )}
+                            </div>
+                            <code className="rounded bg-zinc-200/70 px-2 py-1 font-mono text-[11px] text-zinc-700">
+                              npx playwright show-trace trace.zip
+                            </code>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <a
+                          key={artifact.id}
+                          href={artifact.signed_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-1.5 font-mono">
+                            <Download className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                            <span className="truncate">{fileName}</span>
+                          </span>
+                          {sizeLabel && (
+                            <span className="tabular-nums shrink-0 text-[11px] text-zinc-500">
+                              {sizeLabel}
+                            </span>
+                          )}
+                        </a>
+                      );
+                    })}
+                  </div>
+                </section>
               )}
+
+              {!selectedTest.error_message &&
+                !selectedTest.stack_trace &&
+                selectedArtifacts.length === 0 && (
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500">
+                    No error or stack trace recorded for this test.
+                  </div>
+                )}
             </div>
           </aside>
         </div>

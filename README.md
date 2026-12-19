@@ -21,7 +21,8 @@ A minimal multi-project Playwright report dashboard built with Next.js (App Rout
    - `SUPABASE_SERVICE_ROLE_KEY` (server-side only — never prefix with `NEXT_PUBLIC_`)
    - `INGEST_API_KEY` (server-side secret required in the `x-api-key` header)
 
-3. Apply the database schema by running `supabase/migrations/001_schema.sql` in the Supabase SQL Editor.
+3. Apply the database migrations in `supabase/migrations/` (`001_schema.sql` through `006_artifacts.sql`) in the Supabase SQL Editor.
+   - Ensure the Supabase Storage bucket `playwright-artifacts` exists and is set to **private** (created automatically by `006_artifacts.sql` if permissions allow, or via **Supabase Dashboard → Storage → New bucket**).
 
 4. Start locally:
 

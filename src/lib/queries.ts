@@ -1,5 +1,7 @@
 import { getSupabaseAdmin } from "./supabase";
 import type {
+  ArtifactRow,
+  ArtifactWithUrl,
   DataResult,
   ProjectOverviewData,
   ProjectRow,
@@ -8,6 +10,9 @@ import type {
   RunWithDetails,
   TestResultRow,
 } from "./types";
+
+const ARTIFACTS_BUCKET = "playwright-artifacts";
+const ARTIFACT_SIGNED_URL_TTL_SECONDS = 3600;
 
 export async function getProjectsOverviewData(): Promise<
   DataResult<ProjectOverviewData>
@@ -212,25 +217,56 @@ export async function getRunWithResults(
     return { configured: true, data: null };
   }
 
-  const [{ data: project }, { data: results, error: resultsError }] =
-    await Promise.all([
-      supabase
-        .from("projects")
-        .select("id, slug, name, created_at")
-        .eq("id", run.project_id)
-        .maybeSingle(),
-      supabase
-        .from("test_results")
-        .select(
-          "id, run_id, spec_file, test_title, browser, status, retry_count, duration_ms, error_message, stack_trace"
-        )
-        .eq("run_id", runId)
-        .order("spec_file", { ascending: true })
-        .order("test_title", { ascending: true }),
-    ]);
+  const [
+    { data: project },
+    { data: results, error: resultsError },
+    { data: rawArtifacts, error: artifactsError },
+  ] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("id, slug, name, created_at")
+      .eq("id", run.project_id)
+      .maybeSingle(),
+    supabase
+      .from("test_results")
+      .select(
+        "id, run_id, spec_file, test_title, browser, status, retry_count, duration_ms, error_message, stack_trace"
+      )
+      .eq("run_id", runId)
+      .order("spec_file", { ascending: true })
+      .order("test_title", { ascending: true }),
+    supabase
+      .from("artifacts")
+      .select(
+        "id, run_id, test_result_id, test_title, browser, kind, storage_path, content_type, size_bytes, created_at"
+      )
+      .eq("run_id", runId)
+      .order("created_at", { ascending: true }),
+  ]);
 
   if (resultsError) {
     return { configured: true, data: null, error: resultsError.message };
+  }
+
+  let artifacts: ArtifactWithUrl[] = [];
+  if (!artifactsError && rawArtifacts && rawArtifacts.length > 0) {
+    const artifactRows = rawArtifacts as ArtifactRow[];
+    const paths = artifactRows.map((a) => a.storage_path);
+    const { data: signedUrls } = await supabase.storage
+      .from(ARTIFACTS_BUCKET)
+      .createSignedUrls(paths, ARTIFACT_SIGNED_URL_TTL_SECONDS);
+
+    const urlByPath = new Map<string, string>();
+    for (const entry of signedUrls ?? []) {
+      if (entry.path && entry.signedUrl) {
+        urlByPath.set(entry.path, entry.signedUrl);
+      }
+    }
+
+    artifacts = artifactRows.map((artifact) => ({
+      ...artifact,
+      signed_url: urlByPath.get(artifact.storage_path) ?? null,
+    }));
   }
 
   const statusOrder: Record<string, number> = {
@@ -254,6 +290,7 @@ export async function getRunWithResults(
       ...(run as RunRow),
       project: (project as ProjectRow | null) ?? null,
       test_results: sortedResults,
+      artifacts,
     },
   };
 }

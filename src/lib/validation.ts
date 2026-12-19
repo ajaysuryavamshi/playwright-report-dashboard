@@ -89,6 +89,21 @@ export const createProjectApiKeySchema = z.object({
   name: z.string().trim().min(1, "name is required").max(100),
 });
 
+export const createArtifactSchema = z.object({
+  testResultId: z.string().uuid().optional(),
+  testTitle: z.string().trim().min(1, "testTitle is required").max(500),
+  browser: z.string().trim().min(1).max(80).default("default"),
+  kind: z.enum(["screenshot", "video", "trace", "other"]),
+  fileName: z.string().trim().min(1, "fileName is required").max(255),
+  contentType: z.string().trim().min(1, "contentType is required").max(150),
+  sizeBytes: z
+    .number()
+    .int()
+    .min(0)
+    .max(500 * 1024 * 1024)
+    .default(0),
+});
+
 export type ParseJsonBodyResult<T> =
   | { ok: true; data: T }
   | { ok: false; response: NextResponse };
