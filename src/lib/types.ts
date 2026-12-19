@@ -1,4 +1,4 @@
-export type RunStatus = "running" | "passed" | "failed";
+export type RunStatus = "running" | "passed" | "failed" | "aborted";
 export type TestStatus = "passed" | "failed" | "flaky" | "skipped";
 
 export interface ProjectRow {

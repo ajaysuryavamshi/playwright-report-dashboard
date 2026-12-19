@@ -104,7 +104,7 @@ export function ProjectHistoryClient({
   // Chart displays oldest -> newest over the last 20 completed filtered runs.
   const trendData = useMemo<TrendPoint[]>(() => {
     return filteredRuns
-      .filter((run) => run.status !== "running")
+      .filter((run) => run.status !== "running" && run.status !== "aborted")
       .slice(0, 20)
       .reverse()
       .map((run) => {

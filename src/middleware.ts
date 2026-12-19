@@ -4,6 +4,7 @@ import { isValidBasicAuth } from "@/lib/basic-auth";
 const BYPASSED_EXACT_PATHS = new Set([
   "/api/runs/start",
   "/api/runs/ingest",
+  "/api/maintenance/cleanup",
   "/api/health",
   "/favicon.ico",
 ]);

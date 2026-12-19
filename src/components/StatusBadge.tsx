@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   MinusCircle,
+  StopCircle,
   XCircle,
 } from "lucide-react";
 import type { RunStatus, TestStatus } from "@/lib/types";
@@ -38,6 +39,11 @@ const CONFIG: Record<
     label: "Skipped",
     classes: "border-zinc-200 bg-zinc-100 text-zinc-600",
     icon: MinusCircle,
+  },
+  aborted: {
+    label: "Aborted",
+    classes: "border-amber-200/80 bg-stone-100 text-amber-800",
+    icon: StopCircle,
   },
 };
 
