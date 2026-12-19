@@ -25,9 +25,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { projectSlug, projectName, env, branch, total } = parsed.data;
+  const {
+    projectSlug,
+    projectName,
+    env,
+    branch,
+    total,
+    runKey,
+    shardIndex,
+    shardTotal,
+  } = parsed.data;
   const normalizedSlug = projectSlug.toLowerCase();
   const displayName = projectName || projectSlug;
+  const runEnv = env || "default";
+  const runBranch = branch || "main";
+  const safeShardTotal = Math.max(shardTotal ?? 1, 1);
 
   if (!auth.isMaster && auth.projectSlug.toLowerCase() !== normalizedSlug) {
     return NextResponse.json(
@@ -58,12 +70,36 @@ export async function POST(request: NextRequest) {
     projectId = auth.projectId;
   }
 
+  if (runKey) {
+    const { data: shardedRunId, error: rpcError } = await supabase.rpc(
+      "start_or_join_sharded_run",
+      {
+        p_project_id: projectId,
+        p_run_key: runKey,
+        p_env: runEnv,
+        p_branch: runBranch,
+        p_total: total,
+        p_shard_index: shardIndex ?? null,
+        p_shard_total: safeShardTotal,
+      }
+    );
+
+    if (rpcError || !shardedRunId) {
+      return NextResponse.json(
+        { error: rpcError?.message ?? "Failed to start or join sharded run." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ runId: shardedRunId }, { status: 201 });
+  }
+
   const { data: run, error: runError } = await supabase
     .from("runs")
     .insert({
       project_id: projectId,
-      env: env || "default",
-      branch: branch || "main",
+      env: runEnv,
+      branch: runBranch,
       status: "running",
       total,
       passed: 0,
@@ -71,6 +107,9 @@ export async function POST(request: NextRequest) {
       flaky: 0,
       skipped: 0,
       duration_ms: 0,
+      shard_total: safeShardTotal,
+      shards_finished: 0,
+      started_shards: shardIndex != null ? [shardIndex] : [],
       started_at: new Date().toISOString(),
     })
     .select("id")

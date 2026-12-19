@@ -6,6 +6,14 @@ import { finishRunSchema, parseJsonBody } from "@/lib/validation";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type FinishShardRow = {
+  id: string;
+  status: string;
+  duration_ms: number;
+  shard_total: number;
+  shards_finished: number;
+};
+
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -57,22 +65,24 @@ export async function POST(
     return parsed.response;
   }
 
-  const { data: updated, error: updateError } = await supabase
-    .from("runs")
-    .update({
-      status: parsed.data.status,
-      duration_ms: parsed.data.durationMs,
-    })
-    .eq("id", id)
-    .select("id, status, duration_ms")
-    .maybeSingle();
-
-  if (updateError) {
-    if (updateError.code === "22P02") {
-      return NextResponse.json({ error: "Run not found." }, { status: 404 });
+  const { data: updatedRows, error: finishError } = await supabase.rpc(
+    "finish_run_shard",
+    {
+      p_run_id: id,
+      p_status: parsed.data.status,
+      p_duration_ms: parsed.data.durationMs,
+      p_shard_index: parsed.data.shardIndex ?? null,
+      p_shard_total: parsed.data.shardTotal ?? null,
     }
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
+  );
+
+  if (finishError) {
+    return NextResponse.json({ error: finishError.message }, { status: 500 });
   }
+
+  const updated = (Array.isArray(updatedRows) ? updatedRows[0] : updatedRows) as
+    | FinishShardRow
+    | undefined;
 
   if (!updated) {
     return NextResponse.json({ error: "Run not found." }, { status: 404 });
@@ -82,5 +92,7 @@ export async function POST(
     runId: updated.id,
     status: updated.status,
     durationMs: updated.duration_ms,
+    shardTotal: updated.shard_total,
+    shardsFinished: updated.shards_finished,
   });
 }

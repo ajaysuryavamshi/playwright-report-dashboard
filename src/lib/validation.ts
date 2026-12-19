@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const PROJECT_SLUG_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 export const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
+export const BATCH_EVENTS_MAX_BODY_BYTES = 1024 * 1024;
 export const INGEST_REPORT_MAX_BODY_BYTES = 10 * 1024 * 1024;
 
 export const startRunSchema = z.object({
@@ -19,6 +20,9 @@ export const startRunSchema = z.object({
   env: z.string().trim().min(1).max(50).optional(),
   branch: z.string().trim().min(1).max(100).optional(),
   total: z.number().int().min(0).max(50000).default(0),
+  runKey: z.string().trim().min(1).max(150).optional(),
+  shardIndex: z.number().int().min(1).optional(),
+  shardTotal: z.number().int().min(1).default(1).optional(),
 });
 
 export const runEventSchema = z.object({
@@ -32,9 +36,22 @@ export const runEventSchema = z.object({
   stackTrace: z.string().max(50000).nullable().optional(),
 });
 
+export const batchEventsSchema = z.object({
+  events: z
+    .array(
+      runEventSchema.extend({
+        shardIndex: z.number().int().min(1).optional(),
+      })
+    )
+    .min(1, "events must contain at least 1 event")
+    .max(100, "events may contain at most 100 events"),
+});
+
 export const finishRunSchema = z.object({
   status: z.enum(["passed", "failed"]),
   durationMs: z.number().int().min(0).max(86400000).default(0),
+  shardIndex: z.number().int().min(1).optional(),
+  shardTotal: z.number().int().min(1).optional(),
 });
 
 export const ingestReportSchema = z.object({

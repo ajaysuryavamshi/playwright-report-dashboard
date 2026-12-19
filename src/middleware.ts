@@ -8,7 +8,7 @@ const BYPASSED_EXACT_PATHS = new Set([
   "/favicon.ico",
 ]);
 
-const BYPASSED_RUN_ACTION_PATTERN = /^\/api\/runs\/[^/]+\/(event|finish)$/;
+const BYPASSED_RUN_ACTION_PATTERN = /^\/api\/runs\/[^/]+\/(event|events|finish)$/;
 
 function isBypassedPath(pathname: string): boolean {
   if (BYPASSED_EXACT_PATHS.has(pathname)) {
