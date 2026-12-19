@@ -26,7 +26,7 @@ interface ProjectsOverviewClientProps {
   branches: string[];
 }
 
-type StatusFilter = "all" | "passed" | "failed";
+type StatusFilter = "all" | "running" | "passed" | "failed";
 type SortOption = "last-run" | "lowest-pass-rate" | "name";
 
 interface ProjectCardEntry {
@@ -113,14 +113,17 @@ export function ProjectsOverviewClient({
   }, [projects, runsByProject, search, selectedEnv, selectedBranch]);
 
   const summaryCounts = useMemo(() => {
+    let running = 0;
     let passing = 0;
     let failing = 0;
     for (const entry of baseEntries) {
-      if (entry.activeRun?.status === "passed") passing += 1;
+      if (entry.activeRun?.status === "running") running += 1;
+      else if (entry.activeRun?.status === "passed") passing += 1;
       else if (entry.activeRun?.status === "failed") failing += 1;
     }
     return {
       total: baseEntries.length,
+      running,
       passing,
       failing,
     };
@@ -209,6 +212,40 @@ export function ProjectsOverviewClient({
             </span>
             <span>total</span>
           </button>
+
+          {summaryCounts.running > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setStatusFilter((prev) =>
+                  prev === "running" ? "all" : "running"
+                )
+              }
+              aria-pressed={statusFilter === "running"}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                statusFilter === "running"
+                  ? "border-blue-700 bg-blue-600 text-white"
+                  : "border-blue-200 bg-blue-50/70 text-blue-700 hover:border-blue-300 hover:bg-blue-50"
+              }`}
+            >
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span
+                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
+                    statusFilter === "running" ? "bg-blue-200" : "bg-blue-400"
+                  }`}
+                />
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                    statusFilter === "running" ? "bg-white" : "bg-blue-600"
+                  }`}
+                />
+              </span>
+              <span className="tabular-nums font-semibold">
+                {summaryCounts.running}
+              </span>
+              <span>running</span>
+            </button>
+          )}
 
           <button
             type="button"

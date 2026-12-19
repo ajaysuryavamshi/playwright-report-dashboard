@@ -101,9 +101,10 @@ export function ProjectHistoryClient({
     });
   }, [runs, selectedEnv, selectedBranch]);
 
-  // Chart displays oldest -> newest over the last 20 filtered runs.
+  // Chart displays oldest -> newest over the last 20 completed filtered runs.
   const trendData = useMemo<TrendPoint[]>(() => {
     return filteredRuns
+      .filter((run) => run.status !== "running")
       .slice(0, 20)
       .reverse()
       .map((run) => {
@@ -181,8 +182,8 @@ export function ProjectHistoryClient({
               Pass-Rate Trend
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Last {Math.min(filteredRuns.length, 20)} run
-              {Math.min(filteredRuns.length, 20) === 1 ? "" : "s"}
+              Last {trendData.length} completed run
+              {trendData.length === 1 ? "" : "s"}
               {hasActiveFilters ? " matching active filters" : ""}
             </p>
           </div>

@@ -74,7 +74,7 @@ export interface PlaywrightReport {
 // Removes ANSI terminal color/formatting escape sequences from Playwright error strings.
 const ANSI_PATTERN = /\u001b\[[0-9;]*m/g;
 
-function stripAnsi(value: string | undefined | null): string | null {
+export function stripAnsi(value: string | undefined | null): string | null {
   if (!value) return null;
   const cleaned = value.replace(ANSI_PATTERN, "").trim();
   return cleaned.length > 0 ? cleaned : null;

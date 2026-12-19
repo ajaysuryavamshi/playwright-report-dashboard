@@ -1,15 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, GitBranch, Layers } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
-import { PassRateBar } from "@/components/PassRateBar";
-import { RunResultsClient } from "@/components/RunResultsClient";
-import { StatusBadge } from "@/components/StatusBadge";
-import {
-  formatDuration,
-  formatPassRate,
-  formatTimestamp,
-} from "@/lib/format";
+import { LiveRunDetailClient } from "@/components/LiveRunDetailClient";
 import { getRunWithResults } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -55,117 +48,5 @@ export default async function RunDetailPage(props: {
     notFound();
   }
 
-  const passRate = formatPassRate(run.passed, run.flaky, run.total);
-  const backHref = run.project
-    ? `/projects/${encodeURIComponent(run.project.slug)}`
-    : "/";
-  const backLabel = run.project
-    ? `Back to ${run.project.name}`
-    : "Back to projects";
-
-  return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <Link
-          href={backHref}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-950"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {backLabel}
-        </Link>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
-                {run.project?.name ?? "Playwright Run"}
-              </h1>
-              <StatusBadge status={run.status} />
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-500">
-              <span className="inline-flex items-center gap-1 rounded bg-zinc-100 px-2 py-0.5 font-mono text-zinc-700">
-                <Layers className="h-3 w-3" />
-                {run.env}
-              </span>
-              <span className="inline-flex items-center gap-1 font-mono text-zinc-700">
-                <GitBranch className="h-3 w-3 text-zinc-400" />
-                {run.branch}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3 w-3 text-zinc-400" />
-                {formatTimestamp(run.started_at)}
-              </span>
-              <span className="font-mono text-zinc-400">
-                ID: {run.id.slice(0, 8)}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* KPI Summary Bar */}
-      <section
-        aria-label="Run summary"
-        className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs"
-      >
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-7">
-          <div>
-            <div className="text-xs font-medium text-zinc-500">Pass Rate</div>
-            <div className="tabular-nums mt-1 text-2xl font-semibold tracking-tight text-zinc-950">
-              {passRate}%
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-zinc-500">Total</div>
-            <div className="tabular-nums mt-1 text-2xl font-semibold tracking-tight text-zinc-950">
-              {run.total}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-emerald-700">Passed</div>
-            <div className="tabular-nums mt-1 text-2xl font-semibold tracking-tight text-emerald-600">
-              {run.passed}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-rose-700">Failures</div>
-            <div className="tabular-nums mt-1 text-2xl font-semibold tracking-tight text-rose-600">
-              {run.failed}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-amber-700">Flaky</div>
-            <div className="tabular-nums mt-1 text-2xl font-semibold tracking-tight text-amber-600">
-              {run.flaky}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-zinc-500">Skipped</div>
-            <div className="tabular-nums mt-1 text-2xl font-semibold tracking-tight text-zinc-500">
-              {run.skipped}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-zinc-500">Duration</div>
-            <div className="tabular-nums mt-1 font-mono text-2xl font-semibold tracking-tight text-zinc-950">
-              {formatDuration(run.duration_ms)}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <PassRateBar
-            total={run.total}
-            passed={run.passed}
-            flaky={run.flaky}
-            failed={run.failed}
-            skipped={run.skipped}
-            heightClass="h-2"
-          />
-        </div>
-      </section>
-
-      <RunResultsClient results={run.test_results} />
-    </div>
-  );
+  return <LiveRunDetailClient initialRun={run} />;
 }

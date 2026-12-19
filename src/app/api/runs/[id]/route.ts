@@ -31,10 +31,17 @@ export async function GET(
 
   const { test_results, ...run } = result.data;
 
-  return NextResponse.json({
-    run,
-    testResults: test_results,
-  });
+  return NextResponse.json(
+    {
+      run,
+      testResults: test_results,
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
+    }
+  );
 }
 
 export async function DELETE(
