@@ -42,10 +42,13 @@ export function LiveRunDetailClient({ initialRun }: LiveRunDetailClientProps) {
       if (cancelled || inFlight) return;
       inFlight = true;
       try {
-        const response = await fetch(`/api/runs/${encodeURIComponent(run.id)}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          `/api/runs/${encodeURIComponent(run.id)}?t=${Date.now()}`,
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
         if (!response.ok) return;
         const payload = (await response.json()) as RunApiResponse;
         if (cancelled || !payload?.run) return;
