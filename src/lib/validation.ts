@@ -23,6 +23,18 @@ export const startRunSchema = z.object({
   runKey: z.string().trim().min(1).max(150).optional(),
   shardIndex: z.number().int().min(1).optional(),
   shardTotal: z.number().int().min(1).default(1).optional(),
+  commitSha: z.string().trim().min(1).max(64).optional(),
+  triggeredBy: z.string().trim().min(1).max(120).optional(),
+  ciRunUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .url("ciRunUrl must be a valid URL")
+    .refine(
+      (value) => /^https?:\/\//i.test(value),
+      "ciRunUrl must start with http:// or https://"
+    )
+    .optional(),
 });
 
 export const runEventSchema = z.object({

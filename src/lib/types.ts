@@ -22,6 +22,9 @@ export interface RunRow {
   skipped: number;
   duration_ms: number;
   started_at: string;
+  commit_sha?: string | null;
+  triggered_by?: string | null;
+  ci_run_url?: string | null;
 }
 
 export interface TestResultRow {

@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clock, GitBranch, Layers } from "lucide-react";
+import {
+  ArrowLeft,
+  Clock,
+  ExternalLink,
+  GitBranch,
+  GitCommitHorizontal,
+  Layers,
+  User,
+} from "lucide-react";
 import { PassRateBar } from "@/components/PassRateBar";
 import { RunResultsClient } from "@/components/RunResultsClient";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -131,6 +139,32 @@ export function LiveRunDetailClient({ initialRun }: LiveRunDetailClientProps) {
               <span className="font-mono text-zinc-400">
                 ID: {run.id.slice(0, 8)}
               </span>
+              {run.commit_sha && (
+                <span
+                  className="inline-flex items-center gap-1 rounded bg-zinc-100 px-2 py-0.5 font-mono text-zinc-700"
+                  title={run.commit_sha}
+                >
+                  <GitCommitHorizontal className="h-3 w-3 text-zinc-400" />
+                  {run.commit_sha.slice(0, 7)}
+                </span>
+              )}
+              {run.triggered_by && (
+                <span className="inline-flex items-center gap-1 text-zinc-600">
+                  <User className="h-3 w-3 text-zinc-400" />
+                  by {run.triggered_by}
+                </span>
+              )}
+              {run.ci_run_url && /^https?:\/\//i.test(run.ci_run_url) && (
+                <a
+                  href={run.ci_run_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-0.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-950"
+                >
+                  View CI Log
+                  <ExternalLink className="h-3 w-3 text-zinc-400" />
+                </a>
+              )}
             </div>
           </div>
         </div>

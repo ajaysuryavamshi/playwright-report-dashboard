@@ -34,6 +34,9 @@ export async function POST(request: NextRequest) {
     runKey,
     shardIndex,
     shardTotal,
+    commitSha,
+    triggeredBy,
+    ciRunUrl,
   } = parsed.data;
   const normalizedSlug = projectSlug.toLowerCase();
   const displayName = projectName || projectSlug;
@@ -81,6 +84,9 @@ export async function POST(request: NextRequest) {
         p_total: total,
         p_shard_index: shardIndex ?? null,
         p_shard_total: safeShardTotal,
+        p_commit_sha: commitSha ?? null,
+        p_triggered_by: triggeredBy ?? null,
+        p_ci_run_url: ciRunUrl ?? null,
       }
     );
 
@@ -110,6 +116,9 @@ export async function POST(request: NextRequest) {
       shard_total: safeShardTotal,
       shards_finished: 0,
       started_shards: shardIndex != null ? [shardIndex] : [],
+      commit_sha: commitSha ?? null,
+      triggered_by: triggeredBy ?? null,
+      ci_run_url: ciRunUrl ?? null,
       started_at: new Date().toISOString(),
     })
     .select("id")

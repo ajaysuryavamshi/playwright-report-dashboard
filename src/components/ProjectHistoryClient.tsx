@@ -15,7 +15,9 @@ import {
 import {
   AlertCircle,
   ArrowRight,
+  ExternalLink,
   GitBranch,
+  GitCommitHorizontal,
   Loader2,
   Trash2,
   TrendingUp,
@@ -417,10 +419,35 @@ export function ProjectHistoryClient({
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="inline-flex max-w-[180px] items-center gap-1 font-mono text-xs text-zinc-700">
-                          <GitBranch className="h-3 w-3 shrink-0 text-zinc-400" />
-                          <span className="truncate">{run.branch}</span>
-                        </span>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="inline-flex max-w-[180px] items-center gap-1 font-mono text-xs text-zinc-700">
+                            <GitBranch className="h-3 w-3 shrink-0 text-zinc-400" />
+                            <span className="truncate">{run.branch}</span>
+                          </span>
+                          {(run.commit_sha || run.triggered_by) && (
+                            <span
+                              className="inline-flex max-w-[200px] items-center gap-1.5 text-[11px] text-zinc-500"
+                              title={[
+                                run.commit_sha ? `Commit ${run.commit_sha}` : null,
+                                run.triggered_by ? `by ${run.triggered_by}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            >
+                              {run.commit_sha && (
+                                <span className="inline-flex items-center gap-0.5 font-mono">
+                                  <GitCommitHorizontal className="h-3 w-3 text-zinc-400" />
+                                  {run.commit_sha.slice(0, 7)}
+                                </span>
+                              )}
+                              {run.triggered_by && (
+                                <span className="truncate">
+                                  by {run.triggered_by}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
@@ -472,6 +499,20 @@ export function ProjectHistoryClient({
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          {run.ci_run_url && /^https?:\/\//i.test(run.ci_run_url) && (
+                            <a
+                              href={run.ci_run_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(event) => event.stopPropagation()}
+                              title="View CI Log"
+                              aria-label={`View CI Log for run ${run.id}`}
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+                            >
+                              CI Log
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
                           <button
                             type="button"
                             onClick={(event) => {

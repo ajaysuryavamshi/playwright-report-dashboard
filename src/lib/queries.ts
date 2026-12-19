@@ -50,7 +50,7 @@ export async function getProjectsOverviewData(): Promise<
   const { data: runs, error: runsError } = await supabase
     .from("runs")
     .select(
-      "id, project_id, env, branch, status, total, passed, failed, flaky, skipped, duration_ms, started_at"
+      "id, project_id, env, branch, status, total, passed, failed, flaky, skipped, duration_ms, started_at, commit_sha, triggered_by, ci_run_url"
     )
     .in("project_id", projectIds)
     .order("started_at", { ascending: false });
@@ -166,7 +166,7 @@ export async function getProjectRuns(
   const { data: runs, error: runsError } = await supabase
     .from("runs")
     .select(
-      "id, project_id, env, branch, status, total, passed, failed, flaky, skipped, duration_ms, started_at"
+      "id, project_id, env, branch, status, total, passed, failed, flaky, skipped, duration_ms, started_at, commit_sha, triggered_by, ci_run_url"
     )
     .eq("project_id", project.id)
     .order("started_at", { ascending: false })
@@ -200,7 +200,7 @@ export async function getRunWithResults(
   const { data: run, error: runError } = await supabase
     .from("runs")
     .select(
-      "id, project_id, env, branch, status, total, passed, failed, flaky, skipped, duration_ms, started_at"
+      "id, project_id, env, branch, status, total, passed, failed, flaky, skipped, duration_ms, started_at, commit_sha, triggered_by, ci_run_url"
     )
     .eq("id", runId)
     .maybeSingle();

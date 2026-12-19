@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sendFailureAlert } from "@/lib/alerts";
 import { verifyIngestKey } from "@/lib/api-auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { finishRunSchema, parseJsonBody } from "@/lib/validation";
@@ -35,7 +36,7 @@ export async function POST(
 
   const { data: runRecord, error: runLookupError } = await supabase
     .from("runs")
-    .select("id, project_id")
+    .select("id, project_id, status")
     .eq("id", id)
     .maybeSingle();
 
@@ -86,6 +87,37 @@ export async function POST(
 
   if (!updated) {
     return NextResponse.json({ error: "Run not found." }, { status: 404 });
+  }
+
+  // Only fire failure webhook when the final status transitions from running -> failed.
+  if (runRecord.status === "running" && updated.status === "failed") {
+    const { data: alertRun } = await supabase
+      .from("runs")
+      .select(
+        "id, env, branch, status, total, passed, failed, flaky, skipped, commit_sha, triggered_by, projects(name)"
+      )
+      .eq("id", updated.id)
+      .maybeSingle();
+
+    if (alertRun) {
+      const joinedProject = Array.isArray(alertRun.projects)
+        ? alertRun.projects[0]
+        : alertRun.projects;
+      await sendFailureAlert({
+        id: alertRun.id,
+        projectName: joinedProject?.name ?? "Playwright Project",
+        branch: alertRun.branch,
+        env: alertRun.env,
+        status: alertRun.status,
+        total: alertRun.total,
+        passed: alertRun.passed,
+        failed: alertRun.failed,
+        flaky: alertRun.flaky,
+        skipped: alertRun.skipped,
+        commit_sha: alertRun.commit_sha,
+        triggered_by: alertRun.triggered_by,
+      });
+    }
   }
 
   return NextResponse.json({
