@@ -1,0 +1,136 @@
+{
+  "config": {
+    "projects": [
+      { "name": "chromium" },
+      { "name": "webkit" }
+    ]
+  },
+  "stats": {
+    "startTime": "2026-12-19T13:15:00.000Z",
+    "duration": 18420,
+    "expected": 3,
+    "unexpected": 1,
+    "flaky": 1,
+    "skipped": 1
+  },
+  "suites": [
+    {
+      "title": "auth.spec.ts",
+      "file": "tests/auth.spec.ts",
+      "suites": [
+        {
+          "title": "Authentication",
+          "file": "tests/auth.spec.ts",
+          "specs": [
+            {
+              "title": "signs in with valid credentials",
+              "file": "tests/auth.spec.ts",
+              "ok": true,
+              "tests": [
+                {
+                  "projectName": "chromium",
+                  "expectedStatus": "passed",
+                  "status": "expected",
+                  "results": [
+                    { "status": "passed", "duration": 2140, "retry": 0 }
+                  ]
+                },
+                {
+                  "projectName": "webkit",
+                  "expectedStatus": "passed",
+                  "status": "expected",
+                  "results": [
+                    { "status": "passed", "duration": 2890, "retry": 0 }
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "rejects expired magic link token",
+              "file": "tests/auth.spec.ts",
+              "ok": true,
+              "tests": [
+                {
+                  "projectName": "chromium",
+                  "expectedStatus": "passed",
+                  "status": "flaky",
+                  "results": [
+                    {
+                      "status": "timedOut",
+                      "duration": 5000,
+                      "retry": 0,
+                      "error": {
+                        "message": "Test timeout of 5000ms exceeded while waiting for selector '[data-testid=error-banner]'.",
+                        "stack": "Error: Test timeout of 5000ms exceeded.\n    at tests/auth.spec.ts:44:22"
+                      }
+                    },
+                    { "status": "passed", "duration": 1620, "retry": 1 }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "checkout.spec.ts",
+      "file": "tests/checkout.spec.ts",
+      "specs": [
+        {
+          "title": "applies promo code discount",
+          "file": "tests/checkout.spec.ts",
+          "ok": true,
+          "tests": [
+            {
+              "projectName": "chromium",
+              "expectedStatus": "passed",
+              "status": "expected",
+              "results": [
+                { "status": "passed", "duration": 1950, "retry": 0 }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "displays payment declined alert",
+          "file": "tests/checkout.spec.ts",
+          "ok": false,
+          "tests": [
+            {
+              "projectName": "chromium",
+              "expectedStatus": "passed",
+              "status": "unexpected",
+              "results": [
+                {
+                  "status": "failed",
+                  "duration": 3180,
+                  "retry": 0,
+                  "error": {
+                    "message": "\u001b[31mError:\u001b[39m expect(locator).toBeVisible()\n\nLocator: getByRole('alert')\nExpected: visible\nReceived: <element(s) not found>",
+                    "stack": "Error: expect(locator).toBeVisible()\n    at Object.toBeVisible (node_modules/@playwright/test/lib/matchers/expect.js:120:14)\n    at tests/checkout.spec.ts:78:39"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "supports Apple Pay on Safari",
+          "file": "tests/checkout.spec.ts",
+          "ok": true,
+          "tests": [
+            {
+              "projectName": "webkit",
+              "expectedStatus": "skipped",
+              "status": "skipped",
+              "results": [
+                { "status": "skipped", "duration": 0, "retry": 0 }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
