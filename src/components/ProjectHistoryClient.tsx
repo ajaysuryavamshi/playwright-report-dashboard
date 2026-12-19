@@ -391,11 +391,21 @@ export function ProjectHistoryClient({
                   return (
                     <tr
                       key={run.id}
-                      className="group transition-colors hover:bg-zinc-50"
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => router.push(`/runs/${run.id}`)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          router.push(`/runs/${run.id}`);
+                        }
+                      }}
+                      className="group cursor-pointer transition-colors hover:bg-zinc-50 focus:bg-zinc-50 focus:outline-none"
                     >
                       <td className="px-4 py-3">
                         <Link
                           href={`/runs/${run.id}`}
+                          onClick={(event) => event.stopPropagation()}
                           className="inline-flex"
                         >
                           <StatusBadge status={run.status} compact />
@@ -464,7 +474,8 @@ export function ProjectHistoryClient({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(event) => {
+                              event.stopPropagation();
                               setDeleteError(null);
                               setRunToDelete(run);
                             }}
@@ -476,6 +487,7 @@ export function ProjectHistoryClient({
                           </button>
                           <Link
                             href={`/runs/${run.id}`}
+                            onClick={(event) => event.stopPropagation()}
                             aria-label={`View run ${run.id}`}
                             title="View run details"
                             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-950"
