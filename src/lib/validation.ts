@@ -1,0 +1,190 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+export const PROJECT_SLUG_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+export const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
+export const INGEST_REPORT_MAX_BODY_BYTES = 10 * 1024 * 1024;
+
+export const startRunSchema = z.object({
+  projectSlug: z
+    .string()
+    .trim()
+    .min(1, "projectSlug is required")
+    .max(100)
+    .regex(
+      PROJECT_SLUG_REGEX,
+      "projectSlug may only contain letters, numbers, dots, underscores, and hyphens"
+    ),
+  projectName: z.string().trim().min(1).max(150).optional(),
+  env: z.string().trim().min(1).max(50).optional(),
+  branch: z.string().trim().min(1).max(100).optional(),
+  total: z.number().int().min(0).max(50000).default(0),
+});
+
+export const runEventSchema = z.object({
+  specFile: z.string().trim().min(1, "specFile is required").max(300),
+  testTitle: z.string().trim().min(1, "testTitle is required").max(500),
+  browser: z.string().trim().min(1).max(80).default("unknown"),
+  status: z.enum(["passed", "failed", "flaky", "skipped"]),
+  retryCount: z.number().int().min(0).max(20).default(0),
+  durationMs: z.number().int().min(0).max(36000000).default(0),
+  errorMessage: z.string().max(10000).nullable().optional(),
+  stackTrace: z.string().max(50000).nullable().optional(),
+});
+
+export const finishRunSchema = z.object({
+  status: z.enum(["passed", "failed"]),
+  durationMs: z.number().int().min(0).max(86400000).default(0),
+});
+
+export const ingestReportSchema = z.object({
+  projectSlug: z
+    .string()
+    .trim()
+    .min(1, "projectSlug is required")
+    .max(100)
+    .regex(
+      PROJECT_SLUG_REGEX,
+      "projectSlug may only contain letters, numbers, dots, underscores, and hyphens"
+    ),
+  projectName: z.string().trim().min(1).max(150).optional(),
+  env: z.string().trim().min(1).max(50).optional(),
+  branch: z.string().trim().min(1).max(100).optional(),
+  report: z
+    .object({
+      stats: z
+        .object({
+          startTime: z.string().max(100).optional(),
+          duration: z.number().finite().min(0).max(86400000).optional(),
+          expected: z.number().int().min(0).max(50000).optional(),
+          unexpected: z.number().int().min(0).max(50000).optional(),
+          flaky: z.number().int().min(0).max(50000).optional(),
+          skipped: z.number().int().min(0).max(50000).optional(),
+        })
+        .passthrough()
+        .optional(),
+      suites: z.array(z.unknown()).max(10000).optional(),
+    })
+    .passthrough(),
+});
+
+export const createProjectApiKeySchema = z.object({
+  name: z.string().trim().min(1, "name is required").max(100),
+});
+
+export type ParseJsonBodyResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; response: NextResponse };
+
+async function readTextWithLimit(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; text: string } | { ok: false; response: NextResponse }> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: `Payload Too Large (max ${maxBytes} bytes).` },
+          { status: 413 }
+        ),
+      };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: true, text: "" };
+  }
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  const chunks: string[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return {
+          ok: false,
+          response: NextResponse.json(
+            { error: `Payload Too Large (max ${maxBytes} bytes).` },
+            { status: 413 }
+          ),
+        };
+      }
+
+      chunks.push(decoder.decode(value, { stream: true }));
+    }
+    chunks.push(decoder.decode());
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { ok: true, text: chunks.join("") };
+}
+
+/**
+ * Reads a JSON request body up to `maxBytes` (rejecting oversized bodies with 413)
+ * and validates it against a Zod schema (rejecting invalid input with 400).
+ */
+export async function parseJsonBody<TSchema extends z.ZodTypeAny>(
+  request: Request,
+  schema: TSchema,
+  maxBytes: number = DEFAULT_MAX_BODY_BYTES
+): Promise<ParseJsonBodyResult<z.infer<TSchema>>> {
+  const bodyResult = await readTextWithLimit(request, maxBytes);
+  if (!bodyResult.ok) {
+    return bodyResult;
+  }
+
+  if (!bodyResult.text.trim()) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      ),
+    };
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      ),
+    };
+  }
+
+  const parsed = schema.safeParse(rawBody);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error: "Invalid request payload.",
+          issues: parsed.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+            code: issue.code,
+          })),
+        },
+        { status: 400 }
+      ),
+    };
+  }
+
+  return { ok: true, data: parsed.data as z.infer<TSchema> };
+}

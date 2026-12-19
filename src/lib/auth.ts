@@ -62,3 +62,10 @@ export function verifyDeleteRunAuth(request: NextRequest): NextResponse | null {
 
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }
+
+/**
+ * Auth check for administrative endpoints (e.g., project API key management).
+ * Allows either a valid master `x-api-key` matching `INGEST_API_KEY` or valid
+ * HTTP Basic Auth matching `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD`.
+ */
+export const verifyAdminAuth = verifyDeleteRunAuth;

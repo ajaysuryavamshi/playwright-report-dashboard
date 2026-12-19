@@ -1,30 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { verifyIngestApiKey } from "@/lib/auth";
+import { verifyIngestKey } from "@/lib/api-auth";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { parseJsonBody, startRunSchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const StartRunSchema = z.object({
-  projectSlug: z
-    .string()
-    .trim()
-    .min(1, "projectSlug is required")
-    .max(100)
-    .regex(
-      /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/,
-      "projectSlug may only contain letters, numbers, dots, underscores, and hyphens"
-    ),
-  projectName: z.string().trim().min(1).max(160).optional(),
-  env: z.string().trim().min(1).max(64).optional(),
-  branch: z.string().trim().min(1).max(200).optional(),
-  total: z.number().int().min(0).default(0),
-});
-
 export async function POST(request: NextRequest) {
-  const authError = verifyIngestApiKey(request);
-  if (authError) return authError;
+  const auth = await verifyIngestKey(request);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  const parsed = await parseJsonBody(request, startRunSchema);
+  if (!parsed.ok) {
+    return parsed.response;
+  }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -34,48 +25,43 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON request body." },
-      { status: 400 }
-    );
-  }
-
-  const parsed = StartRunSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid start payload.", details: parsed.error.flatten() },
-      { status: 400 }
-    );
-  }
-
   const { projectSlug, projectName, env, branch, total } = parsed.data;
   const normalizedSlug = projectSlug.toLowerCase();
   const displayName = projectName || projectSlug;
 
-  const { data: project, error: projectError } = await supabase
-    .from("projects")
-    .upsert(
-      { slug: normalizedSlug, name: displayName },
-      { onConflict: "slug" }
-    )
-    .select("id")
-    .single();
-
-  if (projectError || !project) {
+  if (!auth.isMaster && auth.projectSlug.toLowerCase() !== normalizedSlug) {
     return NextResponse.json(
-      { error: projectError?.message ?? "Failed to upsert project." },
-      { status: 500 }
+      { error: "Forbidden: API key is not authorized for this project" },
+      { status: 403 }
     );
+  }
+
+  let projectId: string;
+  if (auth.isMaster) {
+    const { data: project, error: projectError } = await supabase
+      .from("projects")
+      .upsert(
+        { slug: normalizedSlug, name: displayName },
+        { onConflict: "slug" }
+      )
+      .select("id")
+      .single();
+
+    if (projectError || !project) {
+      return NextResponse.json(
+        { error: projectError?.message ?? "Failed to upsert project." },
+        { status: 500 }
+      );
+    }
+    projectId = project.id;
+  } else {
+    projectId = auth.projectId;
   }
 
   const { data: run, error: runError } = await supabase
     .from("runs")
     .insert({
-      project_id: project.id,
+      project_id: projectId,
       env: env || "default",
       branch: branch || "main",
       status: "running",

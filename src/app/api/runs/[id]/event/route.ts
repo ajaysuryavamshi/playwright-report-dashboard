@@ -1,29 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { verifyIngestApiKey } from "@/lib/auth";
+import { verifyIngestKey } from "@/lib/api-auth";
 import { stripAnsi } from "@/lib/playwright-parser";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { parseJsonBody, runEventSchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const RunEventSchema = z.object({
-  specFile: z.string().trim().min(1, "specFile is required").max(500),
-  testTitle: z.string().trim().min(1, "testTitle is required").max(1000),
-  browser: z.string().trim().min(1).max(120).default("unknown"),
-  status: z.enum(["passed", "failed", "flaky", "skipped"]),
-  retryCount: z.number().int().min(0).default(0),
-  durationMs: z.number().finite().min(0).default(0),
-  errorMessage: z.string().nullable().optional(),
-  stackTrace: z.string().nullable().optional(),
-});
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authError = verifyIngestApiKey(request);
-  if (authError) return authError;
+  const auth = await verifyIngestKey(request);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -35,27 +26,9 @@ export async function POST(
 
   const { id } = await context.params;
 
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON request body." },
-      { status: 400 }
-    );
-  }
-
-  const parsed = RunEventSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid event payload.", details: parsed.error.flatten() },
-      { status: 400 }
-    );
-  }
-
-  const { data: runExists, error: runLookupError } = await supabase
+  const { data: runRecord, error: runLookupError } = await supabase
     .from("runs")
-    .select("id")
+    .select("id, project_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -69,8 +42,20 @@ export async function POST(
     );
   }
 
-  if (!runExists) {
+  if (!runRecord) {
     return NextResponse.json({ error: "Run not found." }, { status: 404 });
+  }
+
+  if (!auth.isMaster && runRecord.project_id !== auth.projectId) {
+    return NextResponse.json(
+      { error: "Forbidden: API key is not authorized for this run's project" },
+      { status: 403 }
+    );
+  }
+
+  const parsed = await parseJsonBody(request, runEventSchema);
+  if (!parsed.ok) {
+    return parsed.response;
   }
 
   const event = parsed.data;
@@ -83,7 +68,7 @@ export async function POST(
       browser: event.browser,
       status: event.status,
       retry_count: event.retryCount,
-      duration_ms: Math.round(event.durationMs),
+      duration_ms: event.durationMs,
       error_message: stripAnsi(event.errorMessage),
       stack_trace: stripAnsi(event.stackTrace),
     })
