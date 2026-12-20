@@ -72,6 +72,8 @@ export async function POST(
       error_message: stripAnsi(event.errorMessage),
       stack_trace: stripAnsi(event.stackTrace),
       metadata: event.metadata ?? {},
+      worker_index: event.workerIndex ?? null,
+      started_at: event.startedAt ?? null,
     })
     .select("id")
     .single();

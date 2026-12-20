@@ -50,6 +50,8 @@ export interface TestResultRow {
   error_message: string | null;
   stack_trace: string | null;
   metadata?: TestMetadata | null;
+  worker_index?: number | null;
+  started_at?: string | null;
 }
 
 export interface ProjectWithLatestRun extends ProjectRow {

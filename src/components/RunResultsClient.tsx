@@ -23,6 +23,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { PerformanceInsights } from "@/components/PerformanceInsights";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   formatBugReport,
@@ -609,6 +610,15 @@ export function RunResultsClient({
           )}
         </section>
       )}
+
+      {/* Collapsible Performance Insights (Slowest Tests + Worker Timeline) */}
+      <PerformanceInsights
+        results={results}
+        onSelectTest={(test) => {
+          setCopiedField(null);
+          setSelectedTest(test);
+        }}
+      />
 
       {/* Search + Status Pills + Browser Filter Chips */}
       <div className="space-y-3">

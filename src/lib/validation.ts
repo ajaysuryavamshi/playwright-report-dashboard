@@ -59,6 +59,8 @@ export const runEventSchema = z.object({
   errorMessage: z.string().max(10000).nullable().optional(),
   stackTrace: z.string().max(50000).nullable().optional(),
   metadata: testMetadataSchema.optional(),
+  workerIndex: z.number().int().min(0).max(1000).optional(),
+  startedAt: z.string().datetime({ offset: true }).optional(),
 });
 
 export const batchEventsSchema = z.object({

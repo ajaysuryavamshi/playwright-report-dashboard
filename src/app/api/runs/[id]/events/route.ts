@@ -96,6 +96,8 @@ export async function POST(
       stack_trace: stripAnsi(event.stackTrace),
       shard_index: event.shardIndex ?? null,
       metadata: event.metadata ?? {},
+      worker_index: event.workerIndex ?? null,
+      started_at: event.startedAt ?? null,
     };
   });
 
