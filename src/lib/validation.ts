@@ -37,6 +37,18 @@ export const startRunSchema = z.object({
     .optional(),
 });
 
+export const testMetadataSchema = z
+  .object({
+    owner: z.string().trim().max(100).optional(),
+    priority: z.string().trim().max(20).optional(), // e.g. P0, P1, P2, P3
+    severity: z.string().trim().max(30).optional(), // e.g. Blocker, Critical, Major, Minor
+    feature: z.string().trim().max(100).optional(),
+    story: z.string().trim().max(100).optional(), // e.g. PROJ-101
+    epic: z.string().trim().max(100).optional(), // e.g. PROJ-12
+    issue: z.string().trim().max(100).optional(), // e.g. BUG-901
+  })
+  .partial();
+
 export const runEventSchema = z.object({
   specFile: z.string().trim().min(1, "specFile is required").max(300),
   testTitle: z.string().trim().min(1, "testTitle is required").max(500),
@@ -46,6 +58,7 @@ export const runEventSchema = z.object({
   durationMs: z.number().int().min(0).max(36000000).default(0),
   errorMessage: z.string().max(10000).nullable().optional(),
   stackTrace: z.string().max(50000).nullable().optional(),
+  metadata: testMetadataSchema.optional(),
 });
 
 export const batchEventsSchema = z.object({

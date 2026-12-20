@@ -13,7 +13,7 @@ interface FailureRule {
 // Strips ANSI escape sequences (colors, formatting, cursor/line controls).
 const ANSI_ESCAPE_PATTERN = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
-function stripAnsiCodes(value: string | null | undefined): string {
+export function stripAnsiCodes(value: string | null | undefined): string {
   if (!value) return "";
   return value.replace(ANSI_ESCAPE_PATTERN, "");
 }

@@ -2,11 +2,22 @@ export type RunStatus = "running" | "passed" | "failed" | "aborted";
 export type TestStatus = "passed" | "failed" | "flaky" | "skipped";
 export type ArtifactKind = "screenshot" | "video" | "trace" | "other";
 
+export interface TestMetadata {
+  owner?: string;
+  priority?: string;
+  severity?: string;
+  feature?: string;
+  story?: string;
+  epic?: string;
+  issue?: string;
+}
+
 export interface ProjectRow {
   id: string;
   slug: string;
   name: string;
   created_at: string;
+  jira_base_url?: string | null;
 }
 
 export interface RunRow {
@@ -38,6 +49,7 @@ export interface TestResultRow {
   duration_ms: number;
   error_message: string | null;
   stack_trace: string | null;
+  metadata?: TestMetadata | null;
 }
 
 export interface ProjectWithLatestRun extends ProjectRow {

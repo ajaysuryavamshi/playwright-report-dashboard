@@ -243,6 +243,16 @@ export function LiveRunDetailClient({ initialRun }: LiveRunDetailClientProps) {
       <RunResultsClient
         results={run.test_results}
         artifacts={run.artifacts}
+        runContext={{
+          projectName: run.project?.name ?? "Playwright Run",
+          runId: run.id,
+          env: run.env,
+          branch: run.branch,
+          commitSha: run.commit_sha,
+          triggeredBy: run.triggered_by,
+          ciRunUrl: run.ci_run_url,
+          jiraBaseUrl: run.project?.jira_base_url ?? null,
+        }}
       />
     </div>
   );

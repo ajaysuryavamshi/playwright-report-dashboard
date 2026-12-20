@@ -224,13 +224,13 @@ export async function getRunWithResults(
   ] = await Promise.all([
     supabase
       .from("projects")
-      .select("id, slug, name, created_at")
+      .select("id, slug, name, created_at, jira_base_url")
       .eq("id", run.project_id)
       .maybeSingle(),
     supabase
       .from("test_results")
       .select(
-        "id, run_id, spec_file, test_title, browser, status, retry_count, duration_ms, error_message, stack_trace"
+        "id, run_id, spec_file, test_title, browser, status, retry_count, duration_ms, error_message, stack_trace, metadata"
       )
       .eq("run_id", runId)
       .order("spec_file", { ascending: true })

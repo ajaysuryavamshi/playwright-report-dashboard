@@ -95,6 +95,7 @@ export async function POST(
       error_message: stripAnsi(event.errorMessage),
       stack_trace: stripAnsi(event.stackTrace),
       shard_index: event.shardIndex ?? null,
+      metadata: event.metadata ?? {},
     };
   });
 

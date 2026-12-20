@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Bug,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -17,24 +18,45 @@ import {
   Paperclip,
   RotateCw,
   Search,
+  Tag,
   Terminal,
+  User,
   X,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  formatBugReport,
+  getBugReportTitle,
+  type BugReportFormat,
+} from "@/lib/bug-report";
 import {
   explainFailure,
   type FailureExplanation,
 } from "@/lib/failure-explainer";
 import { formatDuration } from "@/lib/format";
+import { getJiraUrl } from "@/lib/jira";
 import type {
   ArtifactWithUrl,
+  TestMetadata,
   TestResultRow,
   TestStatus,
 } from "@/lib/types";
 
+export interface RunContext {
+  projectName: string;
+  runId: string;
+  env: string;
+  branch: string;
+  commitSha?: string | null;
+  triggeredBy?: string | null;
+  ciRunUrl?: string | null;
+  jiraBaseUrl?: string | null;
+}
+
 interface RunResultsClientProps {
   results: TestResultRow[];
   artifacts?: ArtifactWithUrl[];
+  runContext?: RunContext;
 }
 
 function getArtifactFileName(storagePath: string): string {
@@ -61,6 +83,40 @@ const FAILURE_BADGE_CLASSES: Record<FailureExplanation["badgeColor"], string> =
     slate: "border-zinc-200 bg-zinc-100 text-zinc-700",
   };
 
+function getPriorityBadgeClasses(priority: string): string {
+  const normalized = priority.trim().toUpperCase();
+  if (normalized === "P0") {
+    return "border-rose-200 bg-rose-50 text-rose-700 font-semibold";
+  }
+  if (normalized === "P1") {
+    return "border-amber-200 bg-amber-50 text-amber-700 font-semibold";
+  }
+  return "border-zinc-200 bg-zinc-100 text-zinc-700 font-medium";
+}
+
+function getMetadataValue(
+  metadata: TestMetadata | null | undefined,
+  key: keyof TestMetadata
+): string | null {
+  const value = metadata?.[key];
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function hasAnyMetadata(metadata: TestMetadata | null | undefined): boolean {
+  if (!metadata) return false;
+  return Boolean(
+    getMetadataValue(metadata, "priority") ||
+      getMetadataValue(metadata, "severity") ||
+      getMetadataValue(metadata, "owner") ||
+      getMetadataValue(metadata, "feature") ||
+      getMetadataValue(metadata, "story") ||
+      getMetadataValue(metadata, "epic") ||
+      getMetadataValue(metadata, "issue")
+  );
+}
+
 type StatusFilter = "all" | TestStatus;
 
 interface FailureGroup {
@@ -82,16 +138,29 @@ function getNormalizedErrorKey(errorMessage: string | null): string {
 export function RunResultsClient({
   results,
   artifacts = [],
+  runContext,
 }: RunResultsClientProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [browserFilter, setBrowserFilter] = useState<string>("all");
+  const [ownerFilter, setOwnerFilter] = useState<string>("all");
+  const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [featureFilter, setFeatureFilter] = useState<string>("all");
   const [errorGroupFilter, setErrorGroupFilter] = useState<string | null>(null);
   const [groupedFailuresOpen, setGroupedFailuresOpen] = useState(true);
   const [selectedTest, setSelectedTest] = useState<TestResultRow | null>(null);
-  const [copiedField, setCopiedField] = useState<"message" | "stack" | null>(
-    null
-  );
+  const [copiedField, setCopiedField] = useState<
+    "message" | "stack" | "jira" | "markdown" | null
+  >(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const selectedArtifacts = useMemo(() => {
     if (!selectedTest || artifacts.length === 0) return [];
@@ -134,6 +203,27 @@ export function RunResultsClient({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [results]);
 
+  const metadataOptions = useMemo(() => {
+    const owners = new Set<string>();
+    const priorities = new Set<string>();
+    const features = new Set<string>();
+
+    for (const r of results) {
+      const owner = getMetadataValue(r.metadata, "owner");
+      const priority = getMetadataValue(r.metadata, "priority");
+      const feature = getMetadataValue(r.metadata, "feature");
+      if (owner) owners.add(owner);
+      if (priority) priorities.add(priority);
+      if (feature) features.add(feature);
+    }
+
+    return {
+      owners: Array.from(owners).sort((a, b) => a.localeCompare(b)),
+      priorities: Array.from(priorities).sort((a, b) => a.localeCompare(b)),
+      features: Array.from(features).sort((a, b) => a.localeCompare(b)),
+    };
+  }, [results]);
+
   const failureGroups = useMemo<FailureGroup[]>(() => {
     const map = new Map<string, TestResultRow[]>();
     for (const row of results) {
@@ -170,6 +260,24 @@ export function RunResultsClient({
       if (browserFilter !== "all" && row.browser !== browserFilter) {
         return false;
       }
+      if (
+        ownerFilter !== "all" &&
+        getMetadataValue(row.metadata, "owner") !== ownerFilter
+      ) {
+        return false;
+      }
+      if (
+        priorityFilter !== "all" &&
+        getMetadataValue(row.metadata, "priority") !== priorityFilter
+      ) {
+        return false;
+      }
+      if (
+        featureFilter !== "all" &&
+        getMetadataValue(row.metadata, "feature") !== featureFilter
+      ) {
+        return false;
+      }
       if (errorGroupFilter !== null) {
         if (row.status !== "failed") return false;
         if (getNormalizedErrorKey(row.error_message) !== errorGroupFilter) {
@@ -177,14 +285,37 @@ export function RunResultsClient({
         }
       }
       if (!trimmed) return true;
+      const meta = row.metadata;
+      const metaMatches = Boolean(
+        meta &&
+          [
+            meta.owner,
+            meta.priority,
+            meta.severity,
+            meta.feature,
+            meta.story,
+            meta.epic,
+            meta.issue,
+          ].some((value) => value?.toLowerCase().includes(trimmed))
+      );
       return (
         row.test_title.toLowerCase().includes(trimmed) ||
         row.spec_file.toLowerCase().includes(trimmed) ||
         row.browser.toLowerCase().includes(trimmed) ||
-        (row.error_message?.toLowerCase().includes(trimmed) ?? false)
+        (row.error_message?.toLowerCase().includes(trimmed) ?? false) ||
+        metaMatches
       );
     });
-  }, [results, query, statusFilter, browserFilter, errorGroupFilter]);
+  }, [
+    results,
+    query,
+    statusFilter,
+    browserFilter,
+    ownerFilter,
+    priorityFilter,
+    featureFilter,
+    errorGroupFilter,
+  ]);
 
   const filteredFailedTests = useMemo(
     () => filtered.filter((row) => row.status === "failed"),
@@ -274,14 +405,94 @@ export function RunResultsClient({
     }
   }
 
-  async function copyText(text: string, field: "message" | "stack") {
+  async function copyText(
+    text: string,
+    field: "message" | "stack" | "jira" | "markdown",
+    resetMs = 1600
+  ) {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedField(field);
-      window.setTimeout(() => setCopiedField(null), 1600);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedField(null);
+        copyTimerRef.current = null;
+      }, resetMs);
     } catch {
       // Clipboard may be unavailable in insecure contexts.
     }
+  }
+
+  function buildBugReport(format: BugReportFormat): string | null {
+    if (!selectedTest || !selectedExplanation || !runContext) return null;
+    const runUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/runs/${encodeURIComponent(runContext.runId)}`
+        : `/runs/${encodeURIComponent(runContext.runId)}`;
+    const reportArtifacts = selectedArtifacts
+      .filter((artifact): artifact is ArtifactWithUrl & { signed_url: string } =>
+        Boolean(artifact.signed_url)
+      )
+      .map((artifact) => ({
+        kind: artifact.kind,
+        fileName: getArtifactFileName(artifact.storage_path),
+        url: artifact.signed_url,
+      }));
+
+    return formatBugReport(
+      {
+        projectName: runContext.projectName,
+        runId: runContext.runId,
+        runUrl,
+        env: runContext.env,
+        branch: runContext.branch,
+        commitSha: runContext.commitSha,
+        triggeredBy: runContext.triggeredBy,
+        ciRunUrl: runContext.ciRunUrl,
+        testTitle: selectedTest.test_title,
+        specFile: selectedTest.spec_file,
+        browser: selectedTest.browser,
+        status: selectedTest.status,
+        retryCount: selectedTest.retry_count,
+        durationMs: selectedTest.duration_ms,
+        errorMessage: selectedTest.error_message,
+        stackTrace: selectedTest.stack_trace,
+        explanation: selectedExplanation,
+        artifacts: reportArtifacts,
+        metadata: selectedTest.metadata,
+        jiraBaseUrl: runContext.jiraBaseUrl,
+      },
+      format
+    );
+  }
+
+  function handleCopyBugReport(format: BugReportFormat) {
+    const content = buildBugReport(format);
+    if (!content) return;
+    void copyText(content, format, 2000);
+  }
+
+  function handleDownloadBugReport() {
+    if (!selectedTest || !selectedExplanation) return;
+    const content = buildBugReport("markdown");
+    if (!content) return;
+    const rawSlug = getBugReportTitle(selectedTest.test_title, selectedExplanation)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 64);
+    const fileName = `${rawSlug || "bug-report"}.md`;
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   }
 
   const filterTabs: Array<{ key: StatusFilter; label: string }> = [
@@ -501,6 +712,83 @@ export function RunResultsClient({
           </div>
         </div>
 
+        {(metadataOptions.owners.length > 0 ||
+          metadataOptions.priorities.length > 0 ||
+          metadataOptions.features.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {metadataOptions.priorities.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+                <span className="font-medium">Priority</span>
+                <select
+                  value={priorityFilter}
+                  onChange={(event) => setPriorityFilter(event.target.value)}
+                  aria-label="Filter by priority"
+                  className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-950/5 focus:outline-none"
+                >
+                  <option value="all">All</option>
+                  {metadataOptions.priorities.map((priority) => (
+                    <option key={priority} value={priority}>
+                      {priority}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {metadataOptions.owners.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+                <span className="font-medium">Owner</span>
+                <select
+                  value={ownerFilter}
+                  onChange={(event) => setOwnerFilter(event.target.value)}
+                  aria-label="Filter by owner"
+                  className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-950/5 focus:outline-none"
+                >
+                  <option value="all">All</option>
+                  {metadataOptions.owners.map((owner) => (
+                    <option key={owner} value={owner}>
+                      {owner}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {metadataOptions.features.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+                <span className="font-medium">Feature</span>
+                <select
+                  value={featureFilter}
+                  onChange={(event) => setFeatureFilter(event.target.value)}
+                  aria-label="Filter by feature"
+                  className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-950/5 focus:outline-none"
+                >
+                  <option value="all">All</option>
+                  {metadataOptions.features.map((feature) => (
+                    <option key={feature} value={feature}>
+                      {feature}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {(priorityFilter !== "all" ||
+              ownerFilter !== "all" ||
+              featureFilter !== "all") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPriorityFilter("all");
+                  setOwnerFilter("all");
+                  setFeatureFilter("all");
+                }}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+              >
+                <X className="h-3 w-3" />
+                Clear metadata filters
+              </button>
+            )}
+          </div>
+        )}
+
         {errorGroupFilter !== null && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-900">
             <div className="min-w-0 flex-1 truncate">
@@ -549,6 +837,12 @@ export function RunResultsClient({
                   const hasError = Boolean(
                     test.error_message || test.stack_trace
                   );
+                  const rowPriority = getMetadataValue(test.metadata, "priority");
+                  const rowOwner = getMetadataValue(test.metadata, "owner");
+                  const rowFeature = getMetadataValue(test.metadata, "feature");
+                  const hasRowMetadata = Boolean(
+                    rowPriority || rowOwner || rowFeature
+                  );
                   return (
                     <tr
                       key={test.id}
@@ -577,6 +871,31 @@ export function RunResultsClient({
                             </span>
                           )}
                         </div>
+                        {hasRowMetadata && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {rowPriority && (
+                              <span
+                                className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[11px] leading-none whitespace-nowrap ${getPriorityBadgeClasses(
+                                  rowPriority
+                                )}`}
+                              >
+                                {rowPriority}
+                              </span>
+                            )}
+                            {rowOwner && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white px-2 py-0.5 text-[11px] leading-none text-zinc-600 whitespace-nowrap">
+                                <User className="h-2.5 w-2.5 text-zinc-400" />
+                                {rowOwner}
+                              </span>
+                            )}
+                            {rowFeature && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] leading-none text-zinc-600 whitespace-nowrap">
+                                <Tag className="h-2.5 w-2.5 text-zinc-400" />
+                                {rowFeature}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 align-top">
                         <span className="inline-flex rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-xs text-zinc-700">
@@ -691,6 +1010,101 @@ export function RunResultsClient({
             )}
 
             <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+              {hasAnyMetadata(selectedTest.metadata) && (() => {
+                const priority = getMetadataValue(selectedTest.metadata, "priority");
+                const severity = getMetadataValue(selectedTest.metadata, "severity");
+                const owner = getMetadataValue(selectedTest.metadata, "owner");
+                const feature = getMetadataValue(selectedTest.metadata, "feature");
+                const jiraBase = runContext?.jiraBaseUrl ?? null;
+                const jiraLinks = (
+                  [
+                    { label: "Story", id: getMetadataValue(selectedTest.metadata, "story") },
+                    { label: "Epic", id: getMetadataValue(selectedTest.metadata, "epic") },
+                    { label: "Issue", id: getMetadataValue(selectedTest.metadata, "issue") },
+                  ] as const
+                ).filter((item): item is { label: "Story" | "Epic" | "Issue"; id: string } =>
+                  Boolean(item.id)
+                );
+
+                return (
+                  <section
+                    aria-label="Test metadata"
+                    className="rounded-xl border border-zinc-200 bg-white px-4 py-3"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                      {priority && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-zinc-500">Priority</span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-none whitespace-nowrap ${getPriorityBadgeClasses(
+                              priority
+                            )}`}
+                          >
+                            {priority}
+                          </span>
+                        </div>
+                      )}
+                      {severity && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-zinc-500">Severity</span>
+                          <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium leading-none text-zinc-700 whitespace-nowrap">
+                            {severity}
+                          </span>
+                        </div>
+                      )}
+                      {owner && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-zinc-500">Owner</span>
+                          <span className="inline-flex items-center gap-1 font-medium text-zinc-900">
+                            <User className="h-3 w-3 text-zinc-400" />
+                            {owner}
+                          </span>
+                        </div>
+                      )}
+                      {feature && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-zinc-500">Feature</span>
+                          <span className="inline-flex items-center gap-1 font-medium text-zinc-900">
+                            <Tag className="h-3 w-3 text-zinc-400" />
+                            {feature}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    {jiraLinks.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2.5 text-xs">
+                        {jiraLinks.map((item) => {
+                          const url = getJiraUrl(item.id, jiraBase);
+                          return (
+                            <div
+                              key={item.label}
+                              className="inline-flex items-center gap-1.5"
+                            >
+                              <span className="text-zinc-500">{item.label}</span>
+                              {url ? (
+                                <a
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-medium text-blue-700 transition-colors hover:bg-blue-100 hover:text-blue-900"
+                                >
+                                  {item.id}
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              ) : (
+                                <span className="inline-flex items-center rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-700">
+                                  {item.id}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
+
               {selectedExplanation && (
                 <section
                   aria-label="Failure explanation"
@@ -718,6 +1132,59 @@ export function RunResultsClient({
                     </span>{" "}
                     {selectedExplanation.hint}
                   </p>
+                  {runContext && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/80 pt-3">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                        <Bug className="h-3.5 w-3.5" />
+                        Bug Report
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyBugReport("jira")}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 shadow-xs transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+                        >
+                          {copiedField === "jira" ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              <span className="text-emerald-700">Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5 text-zinc-500" />
+                              Copy Jira Report
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyBugReport("markdown")}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 shadow-xs transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+                        >
+                          {copiedField === "markdown" ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              <span className="text-emerald-700">Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5 text-zinc-500" />
+                              Copy Markdown
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadBugReport}
+                          title="Download report as .md"
+                          aria-label="Download bug report as Markdown"
+                          className="inline-flex items-center justify-center rounded-md border border-zinc-200 bg-white p-1.5 text-zinc-600 shadow-xs transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </section>
               )}
 
