@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FileCode2,
   Filter,
+  Info,
   Paperclip,
   RotateCw,
   Search,
@@ -20,6 +21,10 @@ import {
   X,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  explainFailure,
+  type FailureExplanation,
+} from "@/lib/failure-explainer";
 import { formatDuration } from "@/lib/format";
 import type {
   ArtifactWithUrl,
@@ -47,11 +52,21 @@ function formatArtifactSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const FAILURE_BADGE_CLASSES: Record<FailureExplanation["badgeColor"], string> =
+  {
+    red: "border-rose-200 bg-rose-50 text-rose-700",
+    amber: "border-amber-200 bg-amber-50 text-amber-700",
+    orange: "border-orange-200 bg-orange-50 text-orange-700",
+    purple: "border-purple-200 bg-purple-50 text-purple-700",
+    slate: "border-zinc-200 bg-zinc-100 text-zinc-700",
+  };
+
 type StatusFilter = "all" | TestStatus;
 
 interface FailureGroup {
   key: string;
   message: string;
+  explanation: FailureExplanation;
   tests: TestResultRow[];
 }
 
@@ -91,6 +106,12 @@ export function RunResultsClient({
     });
   }, [artifacts, selectedTest]);
 
+  const selectedExplanation = useMemo(() => {
+    if (!selectedTest) return null;
+    if (!selectedTest.error_message && !selectedTest.stack_trace) return null;
+    return explainFailure(selectedTest.error_message, selectedTest.stack_trace);
+  }, [selectedTest]);
+
   const counts = useMemo(() => {
     const map: Record<StatusFilter, number> = {
       all: results.length,
@@ -124,7 +145,14 @@ export function RunResultsClient({
     }
 
     return Array.from(map.entries())
-      .map(([key, tests]) => ({ key, message: key, tests }))
+      .map(([key, tests]) => {
+        const sample = tests[0];
+        const explanation = explainFailure(
+          sample?.error_message ?? key,
+          sample?.stack_trace
+        );
+        return { key, message: key, explanation, tests };
+      })
       .sort((a, b) => {
         if (b.tests.length !== a.tests.length) {
           return b.tests.length - a.tests.length;
@@ -300,23 +328,47 @@ export function RunResultsClient({
                 return (
                   <li
                     key={group.key}
-                    className={`flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
+                    className={`flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between ${
                       isActive ? "bg-rose-50/60" : "bg-white"
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <p
-                        title={group.message}
-                        className="break-words font-mono text-xs leading-relaxed text-zinc-800"
-                      >
-                        {group.message}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
+                            FAILURE_BADGE_CLASSES[group.explanation.badgeColor]
+                          }`}
+                        >
+                          {group.explanation.category}
+                        </span>
+                        <span className="text-[11px] text-zinc-500">
+                          <span className="tabular-nums font-semibold text-rose-700">
+                            {group.tests.length}
+                          </span>{" "}
+                          affected test{group.tests.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium leading-snug text-zinc-900">
+                        {group.explanation.summary}
                       </p>
-                      <p className="mt-1 text-[11px] text-zinc-500">
-                        <span className="tabular-nums font-semibold text-rose-700">
-                          {group.tests.length}
-                        </span>{" "}
-                        affected test{group.tests.length === 1 ? "" : "s"}
+                      <p className="text-xs leading-relaxed text-zinc-500">
+                        <span className="font-medium text-zinc-600">Hint:</span>{" "}
+                        {group.explanation.hint}
                       </p>
+                      {group.message !== group.explanation.summary && (
+                        <details className="group/raw pt-0.5">
+                          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-600">
+                            <ChevronRight className="h-3 w-3 transition-transform group-open/raw:rotate-90" />
+                            Raw error
+                          </summary>
+                          <p
+                            title={group.message}
+                            className="mt-1 break-words rounded-md border border-zinc-100 bg-zinc-50 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-zinc-600"
+                          >
+                            {group.message}
+                          </p>
+                        </details>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -639,6 +691,36 @@ export function RunResultsClient({
             )}
 
             <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+              {selectedExplanation && (
+                <section
+                  aria-label="Failure explanation"
+                  className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-4"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                      <Info className="h-3.5 w-3.5 text-zinc-500" />
+                      What happened
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
+                        FAILURE_BADGE_CLASSES[selectedExplanation.badgeColor]
+                      }`}
+                    >
+                      {selectedExplanation.category}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-800">
+                    {selectedExplanation.summary}
+                  </p>
+                  <p className="mt-2.5 border-t border-zinc-200/80 pt-2.5 text-xs leading-relaxed text-zinc-600">
+                    <span className="font-semibold text-zinc-800">
+                      What to check first:
+                    </span>{" "}
+                    {selectedExplanation.hint}
+                  </p>
+                </section>
+              )}
+
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5">
                   <div className="text-[11px] font-medium text-zinc-500">
