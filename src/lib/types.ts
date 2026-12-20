@@ -2,6 +2,17 @@ export type RunStatus = "running" | "passed" | "failed" | "aborted";
 export type TestStatus = "passed" | "failed" | "flaky" | "skipped";
 export type ArtifactKind = "screenshot" | "video" | "trace" | "other";
 
+export interface ApiLogEntry {
+  method: string;
+  url: string;
+  status?: number | null;
+  durationMs?: number;
+  requestHeaders?: Record<string, unknown>;
+  requestBody?: unknown;
+  responseHeaders?: Record<string, unknown>;
+  responseBody?: unknown;
+}
+
 export interface TestMetadata {
   owner?: string;
   priority?: string;
@@ -52,6 +63,7 @@ export interface TestResultRow {
   metadata?: TestMetadata | null;
   worker_index?: number | null;
   started_at?: string | null;
+  api_logs?: ApiLogEntry[] | null;
 }
 
 export interface ProjectWithLatestRun extends ProjectRow {

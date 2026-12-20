@@ -230,7 +230,7 @@ export async function getRunWithResults(
     supabase
       .from("test_results")
       .select(
-        "id, run_id, spec_file, test_title, browser, status, retry_count, duration_ms, error_message, stack_trace, metadata, worker_index, started_at"
+        "id, run_id, spec_file, test_title, browser, status, retry_count, duration_ms, error_message, stack_trace, metadata, worker_index, started_at, api_logs"
       )
       .eq("run_id", runId)
       .order("spec_file", { ascending: true })

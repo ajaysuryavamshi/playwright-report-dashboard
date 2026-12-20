@@ -49,6 +49,17 @@ export const testMetadataSchema = z
   })
   .partial();
 
+export const apiLogEntrySchema = z.object({
+  method: z.string().max(16),
+  url: z.string().max(2000),
+  status: z.number().int().min(0).max(599).nullable().optional(),
+  durationMs: z.number().int().min(0).max(3600000).optional(),
+  requestHeaders: z.record(z.string(), z.unknown()).optional(),
+  requestBody: z.unknown().optional(),
+  responseHeaders: z.record(z.string(), z.unknown()).optional(),
+  responseBody: z.unknown().optional(),
+});
+
 export const runEventSchema = z.object({
   specFile: z.string().trim().min(1, "specFile is required").max(300),
   testTitle: z.string().trim().min(1, "testTitle is required").max(500),
@@ -61,6 +72,7 @@ export const runEventSchema = z.object({
   metadata: testMetadataSchema.optional(),
   workerIndex: z.number().int().min(0).max(1000).optional(),
   startedAt: z.string().datetime({ offset: true }).optional(),
+  apiLogs: z.array(apiLogEntrySchema).max(50).optional(),
 });
 
 export const batchEventsSchema = z.object({

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyIngestKey } from "@/lib/api-auth";
 import { stripAnsi } from "@/lib/playwright-parser";
+import { redactSecrets } from "@/lib/redact";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import {
   BATCH_EVENTS_MAX_BODY_BYTES,
@@ -98,6 +99,7 @@ export async function POST(
       metadata: event.metadata ?? {},
       worker_index: event.workerIndex ?? null,
       started_at: event.startedAt ?? null,
+      api_logs: redactSecrets(event.apiLogs ?? []),
     };
   });
 

@@ -23,6 +23,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { ApiLogsSection } from "@/components/ApiLogsSection";
 import { PerformanceInsights } from "@/components/PerformanceInsights";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
@@ -1291,6 +1292,13 @@ export function RunResultsClient({
                 </section>
               ) : null}
 
+              {selectedTest.api_logs && selectedTest.api_logs.length > 0 && (
+                <ApiLogsSection
+                  key={selectedTest.id}
+                  logs={selectedTest.api_logs}
+                />
+              )}
+
               {selectedArtifacts.length > 0 && (
                 <section>
                   <div className="mb-2 flex items-center justify-between">
@@ -1432,6 +1440,8 @@ export function RunResultsClient({
 
               {!selectedTest.error_message &&
                 !selectedTest.stack_trace &&
+                (!selectedTest.api_logs ||
+                  selectedTest.api_logs.length === 0) &&
                 selectedArtifacts.length === 0 && (
                   <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500">
                     No error or stack trace recorded for this test.
