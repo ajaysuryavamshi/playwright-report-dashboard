@@ -6,6 +6,18 @@ export const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
 export const BATCH_EVENTS_MAX_BODY_BYTES = 1024 * 1024;
 export const INGEST_REPORT_MAX_BODY_BYTES = 10 * 1024 * 1024;
 
+const optionalHttpUrlSchema = (fieldName: string) =>
+  z
+    .string()
+    .trim()
+    .max(500)
+    .url(`${fieldName} must be a valid URL`)
+    .refine(
+      (value) => /^https?:\/\//i.test(value),
+      `${fieldName} must start with http:// or https://`
+    )
+    .optional();
+
 export const startRunSchema = z.object({
   projectSlug: z
     .string()
@@ -25,16 +37,8 @@ export const startRunSchema = z.object({
   shardTotal: z.number().int().min(1).default(1).optional(),
   commitSha: z.string().trim().min(1).max(64).optional(),
   triggeredBy: z.string().trim().min(1).max(120).optional(),
-  ciRunUrl: z
-    .string()
-    .trim()
-    .max(500)
-    .url("ciRunUrl must be a valid URL")
-    .refine(
-      (value) => /^https?:\/\//i.test(value),
-      "ciRunUrl must start with http:// or https://"
-    )
-    .optional(),
+  ciRunUrl: optionalHttpUrlSchema("ciRunUrl"),
+  allureReportUrl: optionalHttpUrlSchema("allureReportUrl"),
 });
 
 export const testMetadataSchema = z
@@ -91,6 +95,7 @@ export const finishRunSchema = z.object({
   durationMs: z.number().int().min(0).max(86400000).default(0),
   shardIndex: z.number().int().min(1).optional(),
   shardTotal: z.number().int().min(1).optional(),
+  allureReportUrl: optionalHttpUrlSchema("allureReportUrl"),
 });
 
 export const ingestReportSchema = z.object({

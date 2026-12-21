@@ -368,7 +368,7 @@ export function ProjectHistoryClient({
                 <th className="px-4 py-3 text-right">Results</th>
                 <th className="px-4 py-3 text-right">Duration</th>
                 <th className="px-4 py-3 text-right">Started</th>
-                <th className="w-20 px-4 py-3 text-right">Actions</th>
+                <th className="min-w-[120px] px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -499,6 +499,21 @@ export function ProjectHistoryClient({
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          {run.allure_report_url &&
+                            /^https?:\/\//i.test(run.allure_report_url) && (
+                              <a
+                                href={run.allure_report_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(event) => event.stopPropagation()}
+                                title="Open Allure Report"
+                                aria-label={`Open Allure Report for run ${run.id}`}
+                                className="inline-flex h-7 items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-100 hover:text-amber-950"
+                              >
+                                Allure
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
                           {run.ci_run_url && /^https?:\/\//i.test(run.ci_run_url) && (
                             <a
                               href={run.ci_run_url}

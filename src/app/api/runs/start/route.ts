@@ -37,6 +37,7 @@ export async function POST(request: NextRequest) {
     commitSha,
     triggeredBy,
     ciRunUrl,
+    allureReportUrl,
   } = parsed.data;
   const normalizedSlug = projectSlug.toLowerCase();
   const displayName = projectName || projectSlug;
@@ -87,6 +88,7 @@ export async function POST(request: NextRequest) {
         p_commit_sha: commitSha ?? null,
         p_triggered_by: triggeredBy ?? null,
         p_ci_run_url: ciRunUrl ?? null,
+        p_allure_report_url: allureReportUrl ?? null,
       }
     );
 
@@ -119,6 +121,7 @@ export async function POST(request: NextRequest) {
       commit_sha: commitSha ?? null,
       triggered_by: triggeredBy ?? null,
       ci_run_url: ciRunUrl ?? null,
+      allure_report_url: allureReportUrl ?? null,
       started_at: new Date().toISOString(),
     })
     .select("id")

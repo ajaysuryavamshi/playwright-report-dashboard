@@ -47,6 +47,7 @@ export interface RunRow {
   commit_sha?: string | null;
   triggered_by?: string | null;
   ci_run_url?: string | null;
+  allure_report_url?: string | null;
 }
 
 export interface TestResultRow {

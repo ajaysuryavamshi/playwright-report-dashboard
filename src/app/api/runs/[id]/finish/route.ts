@@ -89,6 +89,20 @@ export async function POST(
     return NextResponse.json({ error: "Run not found." }, { status: 404 });
   }
 
+  if (parsed.data.allureReportUrl) {
+    const { error: allureUpdateError } = await supabase
+      .from("runs")
+      .update({ allure_report_url: parsed.data.allureReportUrl })
+      .eq("id", id);
+
+    if (allureUpdateError) {
+      return NextResponse.json(
+        { error: allureUpdateError.message },
+        { status: 500 }
+      );
+    }
+  }
+
   // Only fire failure webhook when the final status transitions from running -> failed.
   if (runRecord.status === "running" && updated.status === "failed") {
     const { data: alertRun } = await supabase
