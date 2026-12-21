@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { DeleteProjectButton } from "@/components/DeleteProjectButton";
 import { EmptyState } from "@/components/EmptyState";
 import { ProjectHistoryClient } from "@/components/ProjectHistoryClient";
+import { getCurrentSession } from "@/lib/auth";
 import { getProjectRuns } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +14,11 @@ export default async function ProjectPage(props: {
 }) {
   const { slug } = await props.params;
   const decodedSlug = decodeURIComponent(slug);
-  const result = await getProjectRuns(decodedSlug, 50);
+  const [result, sessionUser] = await Promise.all([
+    getProjectRuns(decodedSlug, 50),
+    getCurrentSession(),
+  ]);
+  const isAdmin = sessionUser?.role === "admin";
 
   if (!result.configured) {
     return (
@@ -69,16 +75,25 @@ export default async function ProjectPage(props: {
               {project.slug}
             </p>
           </div>
-          <span className="text-xs text-zinc-500">
-            {runs.length} recent run{runs.length === 1 ? "" : "s"}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-zinc-500">
+              {runs.length} recent run{runs.length === 1 ? "" : "s"}
+            </span>
+            {isAdmin && (
+              <DeleteProjectButton
+                slug={project.slug}
+                name={project.name}
+                runCount={runs.length}
+              />
+            )}
+          </div>
         </div>
       </div>
 
       {runs.length === 0 ? (
         <EmptyState variant="no-projects" />
       ) : (
-        <ProjectHistoryClient initialRuns={runs} />
+        <ProjectHistoryClient initialRuns={runs} isAdmin={isAdmin} />
       )}
     </div>
   );

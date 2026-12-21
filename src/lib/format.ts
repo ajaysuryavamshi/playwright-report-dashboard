@@ -20,7 +20,8 @@ export function formatDuration(ms: number): string {
 
 export function formatPassRate(passed: number, flaky: number, total: number): number {
   if (total <= 0) return 0;
-  return Math.round(((passed + flaky) / total) * 1000) / 10;
+  const raw = Math.round(((passed + flaky) / total) * 1000) / 10;
+  return Math.min(100, Math.max(0, raw));
 }
 
 export function formatRelativeTime(isoDate: string): string {

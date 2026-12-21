@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { DeleteProjectButton } from "@/components/DeleteProjectButton";
 import { PassRateBar } from "@/components/PassRateBar";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
@@ -24,6 +25,7 @@ interface ProjectsOverviewClientProps {
   runs: RunRow[];
   envs: string[];
   branches: string[];
+  isAdmin?: boolean;
 }
 
 type StatusFilter = "all" | "running" | "passed" | "failed";
@@ -52,12 +54,22 @@ export function ProjectsOverviewClient({
   runs,
   envs,
   branches,
+  isAdmin = false,
 }: ProjectsOverviewClientProps) {
+  const [projectList, setProjectList] = useState<ProjectWithLatestRun[]>(projects);
   const [search, setSearch] = useState("");
   const [selectedEnv, setSelectedEnv] = useState("all");
   const [selectedBranch, setSelectedBranch] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("last-run");
+
+  useEffect(() => {
+    setProjectList(projects);
+  }, [projects]);
+
+  function handleProjectDeleted(deletedSlug: string) {
+    setProjectList((prev) => prev.filter((p) => p.slug !== deletedSlug));
+  }
 
   // Index runs by project_id preserving newest-first order from the server query.
   const runsByProject = useMemo(() => {
@@ -77,7 +89,7 @@ export function ProjectsOverviewClient({
       selectedEnv !== "all" || selectedBranch !== "all";
 
     const entries: ProjectCardEntry[] = [];
-    for (const project of projects) {
+    for (const project of projectList) {
       if (trimmed) {
         const matchesQuery =
           project.name.toLowerCase().includes(trimmed) ||
@@ -110,7 +122,7 @@ export function ProjectsOverviewClient({
     }
 
     return entries;
-  }, [projects, runsByProject, search, selectedEnv, selectedBranch]);
+  }, [projectList, runsByProject, search, selectedEnv, selectedBranch]);
 
   const summaryCounts = useMemo(() => {
     let running = 0;
@@ -500,7 +512,7 @@ export function ProjectsOverviewClient({
                     <span className="pointer-events-none">—</span>
                   )}
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     {run && (
                       <Link
                         href={historyHref}
@@ -508,6 +520,14 @@ export function ProjectsOverviewClient({
                       >
                         History
                       </Link>
+                    )}
+                    {isAdmin && (
+                      <DeleteProjectButton
+                        slug={project.slug}
+                        name={project.name}
+                        variant="icon"
+                        onDeleted={handleProjectDeleted}
+                      />
                     )}
                     <ArrowRight className="pointer-events-none h-3.5 w-3.5 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-950" />
                   </div>

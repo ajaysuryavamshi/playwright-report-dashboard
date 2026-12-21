@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import {
   SESSION_COOKIE_NAME,
+  authenticateBasicAuthHeader,
   getSessionFromRequest,
   verifySessionToken,
   type SessionUser,
@@ -18,11 +19,21 @@ function isValidApiKey(provided: string | null, expected: string): boolean {
 
 /**
  * Reads the currently signed-in session user in Server Components.
+ * Matches middleware behavior by checking the signed cookie first and
+ * falling back to HTTP Basic Auth if present.
  */
 export async function getCurrentSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  return verifySessionToken(token);
+  if (token) {
+    const sessionUser = await verifySessionToken(token);
+    if (sessionUser) {
+      return sessionUser;
+    }
+  }
+
+  const headerStore = await headers();
+  return authenticateBasicAuthHeader(headerStore.get("authorization"));
 }
 
 /**

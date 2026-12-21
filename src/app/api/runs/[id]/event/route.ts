@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyIngestKey } from "@/lib/api-auth";
 import { stripAnsi } from "@/lib/playwright-parser";
 import { redactSecrets } from "@/lib/redact";
+import { upsertTestResultsByRetry } from "@/lib/run-dedup";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { parseJsonBody, runEventSchema } from "@/lib/validation";
 
@@ -60,9 +61,8 @@ export async function POST(
   }
 
   const event = parsed.data;
-  const { data: inserted, error: insertError } = await supabase
-    .from("test_results")
-    .insert({
+  const result = await upsertTestResultsByRetry(supabase, id, [
+    {
       run_id: id,
       spec_file: event.specFile,
       test_title: event.testTitle,
@@ -76,52 +76,17 @@ export async function POST(
       worker_index: event.workerIndex ?? null,
       started_at: event.startedAt ?? null,
       api_logs: redactSecrets(event.apiLogs ?? []),
-    })
-    .select("id")
-    .single();
+    },
+  ]);
 
-  if (insertError || !inserted) {
-    return NextResponse.json(
-      { error: insertError?.message ?? "Failed to insert test result." },
-      { status: 500 }
-    );
-  }
-
-  // Recompute exact counts from test_results so concurrent Playwright workers
-  // never lose counter updates.
-  const { data: allStatuses, error: countError } = await supabase
-    .from("test_results")
-    .select("status")
-    .eq("run_id", id);
-
-  if (countError) {
-    return NextResponse.json({ error: countError.message }, { status: 500 });
-  }
-
-  let passed = 0;
-  let failed = 0;
-  let flaky = 0;
-  let skipped = 0;
-  for (const row of allStatuses ?? []) {
-    if (row.status === "passed") passed += 1;
-    else if (row.status === "failed") failed += 1;
-    else if (row.status === "flaky") flaky += 1;
-    else skipped += 1;
-  }
-
-  const { error: updateError } = await supabase
-    .from("runs")
-    .update({ passed, failed, flaky, skipped })
-    .eq("id", id);
-
-  if (updateError) {
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
+  if (result.error) {
+    return NextResponse.json({ error: result.error }, { status: 500 });
   }
 
   return NextResponse.json(
     {
-      testResultId: inserted.id,
-      counts: { passed, failed, flaky, skipped },
+      testResultId: result.insertedIds[0] ?? null,
+      counts: result.counts,
     },
     { status: 201 }
   );

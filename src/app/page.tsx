@@ -1,11 +1,16 @@
 import { EmptyState } from "@/components/EmptyState";
 import { ProjectsOverviewClient } from "@/components/ProjectsOverviewClient";
+import { getCurrentSession } from "@/lib/auth";
 import { getProjectsOverviewData } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const result = await getProjectsOverviewData();
+  const [result, sessionUser] = await Promise.all([
+    getProjectsOverviewData(),
+    getCurrentSession(),
+  ]);
+  const isAdmin = sessionUser?.role === "admin";
 
   if (!result.configured) {
     return (
@@ -61,6 +66,7 @@ export default async function HomePage() {
       runs={result.data.runs}
       envs={result.data.envs}
       branches={result.data.branches}
+      isAdmin={isAdmin}
     />
   );
 }

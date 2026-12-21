@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyIngestKey } from "@/lib/api-auth";
 import { stripAnsi } from "@/lib/playwright-parser";
 import { redactSecrets } from "@/lib/redact";
+import { upsertTestResultsByRetry } from "@/lib/run-dedup";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import {
   BATCH_EVENTS_MAX_BODY_BYTES,
@@ -11,13 +12,6 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-type CounterRow = {
-  passed: number;
-  failed: number;
-  flaky: number;
-  skipped: number;
-};
 
 export async function POST(
   request: NextRequest,
@@ -74,74 +68,32 @@ export async function POST(
     return parsed.response;
   }
 
-  let passedDelta = 0;
-  let failedDelta = 0;
-  let flakyDelta = 0;
-  let skippedDelta = 0;
+  const rows = parsed.data.events.map((event) => ({
+    run_id: id,
+    spec_file: event.specFile,
+    test_title: event.testTitle,
+    browser: event.browser,
+    status: event.status,
+    retry_count: event.retryCount,
+    duration_ms: event.durationMs,
+    error_message: stripAnsi(event.errorMessage),
+    stack_trace: stripAnsi(event.stackTrace),
+    shard_index: event.shardIndex ?? null,
+    metadata: event.metadata ?? {},
+    worker_index: event.workerIndex ?? null,
+    started_at: event.startedAt ?? null,
+    api_logs: redactSecrets(event.apiLogs ?? []),
+  }));
 
-  const rows = parsed.data.events.map((event) => {
-    if (event.status === "passed") passedDelta += 1;
-    else if (event.status === "failed") failedDelta += 1;
-    else if (event.status === "flaky") flakyDelta += 1;
-    else skippedDelta += 1;
-
-    return {
-      run_id: id,
-      spec_file: event.specFile,
-      test_title: event.testTitle,
-      browser: event.browser,
-      status: event.status,
-      retry_count: event.retryCount,
-      duration_ms: event.durationMs,
-      error_message: stripAnsi(event.errorMessage),
-      stack_trace: stripAnsi(event.stackTrace),
-      shard_index: event.shardIndex ?? null,
-      metadata: event.metadata ?? {},
-      worker_index: event.workerIndex ?? null,
-      started_at: event.startedAt ?? null,
-      api_logs: redactSecrets(event.apiLogs ?? []),
-    };
-  });
-
-  const { error: insertError } = await supabase
-    .from("test_results")
-    .insert(rows);
-
-  if (insertError) {
-    return NextResponse.json(
-      { error: `Failed to insert test results: ${insertError.message}` },
-      { status: 500 }
-    );
+  const result = await upsertTestResultsByRetry(supabase, id, rows);
+  if (result.error) {
+    return NextResponse.json({ error: result.error }, { status: 500 });
   }
-
-  const { data: updatedCounters, error: counterError } = await supabase.rpc(
-    "increment_run_counters",
-    {
-      p_run_id: id,
-      p_passed: passedDelta,
-      p_failed: failedDelta,
-      p_flaky: flakyDelta,
-      p_skipped: skippedDelta,
-    }
-  );
-
-  if (counterError) {
-    return NextResponse.json({ error: counterError.message }, { status: 500 });
-  }
-
-  const counts = (
-    Array.isArray(updatedCounters) ? updatedCounters[0] : updatedCounters
-  ) as CounterRow | undefined;
 
   return NextResponse.json(
     {
-      inserted: rows.length,
-      counts: counts ?? {
-        passed: passedDelta,
-        failed: failedDelta,
-        flaky: flakyDelta,
-        skipped: skippedDelta,
-      },
+      inserted: result.insertedCount,
+      counts: result.counts,
     },
     { status: 201 }
   );
