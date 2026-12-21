@@ -136,6 +136,115 @@ export async function deleteRunById(
   return { configured: true, data: Boolean(data) };
 }
 
+export interface DeleteProjectResult {
+  deleted: boolean;
+  id?: string;
+  slug?: string;
+  artifactsRemoved: number;
+}
+
+const STORAGE_DELETE_BATCH_SIZE = 100;
+const RUN_ID_QUERY_BATCH_SIZE = 100;
+
+export async function deleteProjectBySlug(
+  slug: string
+): Promise<DataResult<DeleteProjectResult>> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return { configured: false, data: { deleted: false, artifactsRemoved: 0 } };
+  }
+
+  const normalizedSlug = slug.trim().toLowerCase();
+  const { data: project, error: projectError } = await supabase
+    .from("projects")
+    .select("id, slug")
+    .eq("slug", normalizedSlug)
+    .maybeSingle();
+
+  if (projectError) {
+    return {
+      configured: true,
+      data: { deleted: false, artifactsRemoved: 0 },
+      error: projectError.message,
+    };
+  }
+
+  if (!project) {
+    return {
+      configured: true,
+      data: { deleted: false, artifactsRemoved: 0 },
+    };
+  }
+
+  // Gather artifact storage paths before cascade delete removes the DB rows.
+  let artifactsRemoved = 0;
+  const { data: runs } = await supabase
+    .from("runs")
+    .select("id")
+    .eq("project_id", project.id);
+
+  const runIds = (runs ?? []).map((r) => r.id as string);
+  const storagePaths: string[] = [];
+
+  for (let i = 0; i < runIds.length; i += RUN_ID_QUERY_BATCH_SIZE) {
+    const runBatch = runIds.slice(i, i + RUN_ID_QUERY_BATCH_SIZE);
+    const { data: artifacts } = await supabase
+      .from("artifacts")
+      .select("storage_path")
+      .in("run_id", runBatch);
+
+    for (const artifact of artifacts ?? []) {
+      if (artifact.storage_path) {
+        storagePaths.push(artifact.storage_path as string);
+      }
+    }
+  }
+
+  for (let i = 0; i < storagePaths.length; i += STORAGE_DELETE_BATCH_SIZE) {
+    const pathBatch = storagePaths.slice(i, i + STORAGE_DELETE_BATCH_SIZE);
+    const { data: removed, error: storageError } = await supabase.storage
+      .from(ARTIFACTS_BUCKET)
+      .remove(pathBatch);
+
+    if (!storageError && Array.isArray(removed)) {
+      artifactsRemoved += removed.length;
+    }
+  }
+
+  // Deleting the project cascades to runs, test_results, artifacts, and project_api_keys.
+  const { data: deletedProject, error: deleteError } = await supabase
+    .from("projects")
+    .delete()
+    .eq("id", project.id)
+    .select("id, slug")
+    .maybeSingle();
+
+  if (deleteError) {
+    return {
+      configured: true,
+      data: { deleted: false, artifactsRemoved },
+      error: deleteError.message,
+    };
+  }
+
+  if (!deletedProject) {
+    return {
+      configured: true,
+      data: { deleted: false, artifactsRemoved },
+    };
+  }
+
+  return {
+    configured: true,
+    data: {
+      deleted: true,
+      id: deletedProject.id as string,
+      slug: deletedProject.slug as string,
+      artifactsRemoved,
+    },
+  };
+}
+
 export async function getProjectRuns(
   slug: string,
   limit = 50

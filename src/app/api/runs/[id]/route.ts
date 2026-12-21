@@ -51,7 +51,7 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authError = verifyDeleteRunAuth(request);
+  const authError = await verifyDeleteRunAuth(request);
   if (authError) {
     return authError;
   }

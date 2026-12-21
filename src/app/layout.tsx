@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Navbar } from "@/components/Navbar";
+import { getCurrentSession } from "@/lib/auth";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,15 +9,17 @@ export const metadata: Metadata = {
     "Minimal multi-project Playwright test report dashboard powered by Next.js and Supabase.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const user = await getCurrentSession();
+
   return (
     <html lang="en">
       <body className="flex min-h-screen flex-col bg-zinc-50 text-zinc-950">
-        <Navbar />
+        <Navbar user={user} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
           {children}
         </main>

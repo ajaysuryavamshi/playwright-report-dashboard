@@ -11,7 +11,7 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
-  const authError = verifyAdminAuth(request);
+  const authError = await verifyAdminAuth(request);
   if (authError) return authError;
 
   const supabase = getSupabaseAdmin();
@@ -63,7 +63,7 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
-  const authError = verifyAdminAuth(request);
+  const authError = await verifyAdminAuth(request);
   if (authError) return authError;
 
   const supabase = getSupabaseAdmin();

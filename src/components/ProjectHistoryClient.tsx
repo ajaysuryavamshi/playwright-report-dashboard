@@ -35,6 +35,7 @@ import type { RunRow } from "@/lib/types";
 
 interface ProjectHistoryClientProps {
   initialRuns: RunRow[];
+  isAdmin?: boolean;
 }
 
 interface TrendPoint {
@@ -53,6 +54,7 @@ interface TrendPoint {
 
 export function ProjectHistoryClient({
   initialRuns,
+  isAdmin = false,
 }: ProjectHistoryClientProps) {
   const router = useRouter();
   const [runs, setRuns] = useState<RunRow[]>(initialRuns);
@@ -528,19 +530,21 @@ export function ProjectHistoryClient({
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           )}
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setDeleteError(null);
-                              setRunToDelete(run);
-                            }}
-                            aria-label={`Delete run from ${formatTimestamp(run.started_at)}`}
-                            title="Delete run"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setDeleteError(null);
+                                setRunToDelete(run);
+                              }}
+                              aria-label={`Delete run from ${formatTimestamp(run.started_at)}`}
+                              title="Delete run"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <Link
                             href={`/runs/${run.id}`}
                             onClick={(event) => event.stopPropagation()}

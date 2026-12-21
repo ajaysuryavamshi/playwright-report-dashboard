@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isValidBasicAuth } from "@/lib/basic-auth";
+import { getSessionFromRequest, sanitizeNextPath } from "@/lib/session";
 
 const BYPASSED_EXACT_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/me",
   "/api/runs/start",
   "/api/runs/ingest",
   "/api/maintenance/cleanup",
@@ -9,7 +12,22 @@ const BYPASSED_EXACT_PATHS = new Set([
   "/favicon.ico",
 ]);
 
-const BYPASSED_RUN_ACTION_PATTERN = /^\/api\/runs\/[^/]+\/(event|events|finish|artifacts)$/;
+const BYPASSED_RUN_ACTION_PATTERN =
+  /^\/api\/runs\/[^/]+\/(event|events|finish|artifacts)$/;
+
+const RUN_DETAIL_PATTERN = /^\/api\/runs\/[^/]+$/;
+const PROJECT_DETAIL_PATTERN = /^\/api\/projects\/[^/]+$/;
+const PROJECT_KEYS_PATTERN = /^\/api\/projects\/[^/]+\/keys(\/[^/]+)?$/;
+
+function isApiKeyHandledByRoute(method: string, pathname: string): boolean {
+  if (
+    method === "DELETE" &&
+    (RUN_DETAIL_PATTERN.test(pathname) || PROJECT_DETAIL_PATTERN.test(pathname))
+  ) {
+    return true;
+  }
+  return PROJECT_KEYS_PATTERN.test(pathname);
+}
 
 function isBypassedPath(pathname: string): boolean {
   if (BYPASSED_EXACT_PATHS.has(pathname)) {
@@ -26,30 +44,48 @@ function isBypassedPath(pathname: string): boolean {
   return BYPASSED_RUN_ACTION_PATTERN.test(pathname);
 }
 
-function unauthorizedResponse(): NextResponse {
-  return new NextResponse("Unauthorized", {
-    status: 401,
-    headers: {
-      "WWW-Authenticate": 'Basic realm="Playwright Report Dashboard"',
-    },
-  });
-}
+export async function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
 
-export function middleware(request: NextRequest) {
-  const dashboardPassword = process.env.DASHBOARD_PASSWORD;
-  if (!dashboardPassword) {
+  if (isBypassedPath(pathname)) {
     return NextResponse.next();
   }
 
-  if (isBypassedPath(request.nextUrl.pathname)) {
+  // Allow API routes that perform their own x-api-key verification inside the route handler.
+  if (
+    request.headers.has("x-api-key") &&
+    isApiKeyHandledByRoute(request.method, pathname)
+  ) {
     return NextResponse.next();
   }
 
-  const dashboardUsername = process.env.DASHBOARD_USERNAME || "admin";
-  const authHeader = request.headers.get("authorization");
+  const sessionUser = await getSessionFromRequest(request);
 
-  if (!isValidBasicAuth(authHeader, dashboardUsername, dashboardPassword)) {
-    return unauthorizedResponse();
+  if (pathname === "/login") {
+    if (sessionUser) {
+      const nextTarget = sanitizeNextPath(request.nextUrl.searchParams.get("next"));
+      return NextResponse.redirect(new URL(nextTarget, request.url));
+    }
+    return NextResponse.next();
+  }
+
+  if (!sessionUser) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        {
+          status: 401,
+          headers: { "Cache-Control": "no-store, max-age=0" },
+        }
+      );
+    }
+
+    const loginUrl = new URL("/login", request.url);
+    const fullTarget = `${pathname}${search}`;
+    if (fullTarget && fullTarget !== "/") {
+      loginUrl.searchParams.set("next", fullTarget);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();

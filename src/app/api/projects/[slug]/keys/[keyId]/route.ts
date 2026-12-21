@@ -9,7 +9,7 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ slug: string; keyId: string }> }
 ) {
-  const authError = verifyAdminAuth(request);
+  const authError = await verifyAdminAuth(request);
   if (authError) return authError;
 
   const supabase = getSupabaseAdmin();

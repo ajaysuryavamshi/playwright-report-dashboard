@@ -1,6 +1,12 @@
 import { timingSafeEqual } from "crypto";
+import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { isValidBasicAuth } from "@/lib/basic-auth";
+import {
+  SESSION_COOKIE_NAME,
+  getSessionFromRequest,
+  verifySessionToken,
+  type SessionUser,
+} from "@/lib/session";
 
 function isValidApiKey(provided: string | null, expected: string): boolean {
   if (!provided) return false;
@@ -8,6 +14,15 @@ function isValidApiKey(provided: string | null, expected: string): boolean {
   const b = Buffer.from(expected);
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
+}
+
+/**
+ * Reads the currently signed-in session user in Server Components.
+ */
+export async function getCurrentSession(): Promise<SessionUser | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  return verifySessionToken(token);
 }
 
 /**
@@ -32,12 +47,15 @@ export function verifyIngestApiKey(request: NextRequest): NextResponse | null {
 }
 
 /**
- * Defense-in-depth auth check for destructive run deletion requests.
- * Allows either a valid `x-api-key` matching `INGEST_API_KEY` or valid HTTP
- * Basic Auth matching `DASHBOARD_USERNAME` (default "admin") and
- * `DASHBOARD_PASSWORD`. Always rejects when neither secret authorizes the request.
+ * Auth check for destructive/admin endpoints (deleting runs, managing project API keys).
+ * Allows either:
+ *  - a valid master `x-api-key` matching `INGEST_API_KEY`
+ *  - an authenticated session cookie or HTTP Basic Auth belonging to an `admin` role user
+ * Returns 401 if unauthenticated, 403 if authenticated with non-admin role, or null when allowed.
  */
-export function verifyDeleteRunAuth(request: NextRequest): NextResponse | null {
+export async function verifyAdminAuth(
+  request: NextRequest
+): Promise<NextResponse | null> {
   const ingestApiKey = process.env.INGEST_API_KEY?.trim();
   if (
     ingestApiKey &&
@@ -46,26 +64,19 @@ export function verifyDeleteRunAuth(request: NextRequest): NextResponse | null {
     return null;
   }
 
-  const dashboardPassword = process.env.DASHBOARD_PASSWORD;
-  if (dashboardPassword) {
-    const dashboardUsername = process.env.DASHBOARD_USERNAME || "admin";
-    if (
-      isValidBasicAuth(
-        request.headers.get("authorization"),
-        dashboardUsername,
-        dashboardPassword
-      )
-    ) {
-      return null;
-    }
+  const sessionUser = await getSessionFromRequest(request);
+  if (!sessionUser) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (sessionUser.role !== "admin") {
+    return NextResponse.json(
+      { error: "Forbidden: Admin role is required for this action." },
+      { status: 403 }
+    );
+  }
+
+  return null;
 }
 
-/**
- * Auth check for administrative endpoints (e.g., project API key management).
- * Allows either a valid master `x-api-key` matching `INGEST_API_KEY` or valid
- * HTTP Basic Auth matching `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD`.
- */
-export const verifyAdminAuth = verifyDeleteRunAuth;
+export const verifyDeleteRunAuth = verifyAdminAuth;
